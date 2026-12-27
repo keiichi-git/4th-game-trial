@@ -12,6 +12,7 @@ export default defineConfig({
       input: {
         index: page('index.html'),
         baseline: page('baseline.html'),
+        enhanced: page('enhanced.html'),
       },
     },
   },

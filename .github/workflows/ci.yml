@@ -1,0 +1,40 @@
+name: CI
+
+# 公開は k1-log.com 側が main を取得してビルドして行う想定。
+# ここでは typecheck / test / build の確認だけを行う（GitHub Pages へは公開しない）。
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check project setup
+        id: project
+        run: |
+          if [ -f package.json ] && [ -f package-lock.json ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "Skip CI checks: package.json / package-lock.json not yet created."
+          fi
+      - uses: actions/setup-node@v4
+        if: steps.project.outputs.ready == 'true'
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+        if: steps.project.outputs.ready == 'true'
+      - run: npm run typecheck
+        if: steps.project.outputs.ready == 'true'
+      - run: npm run test
+        if: steps.project.outputs.ready == 'true'
+      - run: npm run build
+        if: steps.project.outputs.ready == 'true'

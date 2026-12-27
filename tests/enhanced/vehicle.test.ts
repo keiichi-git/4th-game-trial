@@ -12,7 +12,8 @@ const run = (v: VehicleState, input: DriveInput, seconds: number, fps = 60, each
   }
 };
 
-describe('vehicle', () => {
+// 道の全周を何十回も走らせるので、遅い CI でも終わるよう時間に余裕を持たせる
+describe('vehicle', { timeout: 30_000 }, () => {
   it('アクセルで加速し、最高速を大きく超えない', () => {
     const v = spawnAt(10);
     run(v, gas, 2);

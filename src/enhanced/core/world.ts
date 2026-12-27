@@ -366,6 +366,7 @@ export function bankHeight(x: number, z: number, edge: number): number {
   const mountain = smoothstep(26, 60, Math.abs(z - riverZ(x)));
   let cut = 1;
   for (const l of lanternSpots) {
+    if (Math.abs(l.gateX - x) > 3.2 || Math.abs(l.gateZ - z) > 3.2) continue;
     const d = Math.hypot(l.gateX - x, l.gateZ - z);
     if (d < 3.2) cut = Math.min(cut, smoothstep(1.5, 3.2, d));
   }
@@ -391,6 +392,7 @@ export function terrainHeight(x: number, z: number): number {
   }
   // かまくらの敷地は道と同じ高さに均し、入口が斜面に埋もれないようにする
   for (const l of lanternSpots) {
+    if (Math.abs(l.x - x) > 4.6 || Math.abs(l.z - z) > 4.6) continue;
     const d = Math.hypot(l.x - x, l.z - z);
     if (d < 4.6 && (!hit || hit.edge > -0.4)) h = lerp(l.y - 0.02, h, smoothstep(2.3, 4.6, d));
   }

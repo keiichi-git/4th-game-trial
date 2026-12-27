@@ -12,6 +12,10 @@ export class Sound {
   private rpm = 0.2;
   private nextNote = 0;
   private step = 0;
+  /** 0〜1。灯した割合。増えるほど伴奏が重なる */
+  progress = 0;
+  private gear = 0;
+  private shift = 0;
   muted: boolean;
 
   constructor(muted: boolean) {
@@ -128,6 +132,11 @@ export class Sound {
     // 4 段変速の回転数。変速の瞬間に回転が落ちる
     const gears = [5.2, 9.8, 15, 23];
     const gear = Math.max(0, gears.findIndex((g) => s.speed < g));
+    if (gear !== this.gear) {
+      this.gear = gear;
+      this.shift = 1;
+    }
+    this.shift *= Math.exp(-dt * 9);
     const lo = gear > 0 ? gears[gear - 1]! * 0.62 : 0;
     const target = clamp((s.speed - lo) / (gears[gear]! - lo), 0, 1) * 0.72 + 0.18 + s.throttle * 0.1;
     this.rpm += (target - this.rpm) * damp(7, dt);
@@ -138,7 +147,7 @@ export class Sound {
     e.c.frequency.setTargetAtTime(f, t, 0.03);
     e.wobble.frequency.setTargetAtTime(f * 0.25, t, 0.03);
     e.filter.frequency.setTargetAtTime(180 + this.rpm * 520 + s.throttle * 380, t, 0.06);
-    e.gain.gain.setTargetAtTime(0.055 + this.rpm * 0.055 + s.throttle * 0.045, t, 0.07);
+    e.gain.gain.setTargetAtTime((0.055 + this.rpm * 0.055 + s.throttle * 0.045) * (1 - 0.65 * this.shift), t, 0.07);
     const roll = smoothstep(0.4, 14, s.speed);
     this.snow.gain.gain.setTargetAtTime(roll * 0.05 + s.slip * 0.13 + s.plow * roll * 0.3, t, 0.05);
     this.snow.filter.frequency.setTargetAtTime(520 + s.speed * 60 - s.plow * 260, t, 0.08);
@@ -155,7 +164,10 @@ export class Sound {
     const i = this.step % phrase.length;
     const beat = 0.62;
     const p = phrase[i]!;
-    if (p >= 0) this.bell(t + 0.02, 392 * 2 ** (scale[p]! / 12), 0.055, 2.4);
+    if (p >= 0) this.bell(t + 0.02, 392 * 2 ** (scale[p]! / 12), 0.045 + 0.018 * Math.sin(i * 0.8) + (i % 4 === 0 ? 0.012 : 0), 2.4);
+    // 灯りが増えると、高い和音と、ゆれる低音が順に加わる
+    if (this.progress >= 0.33 && i % 2 === 1 && p >= 0) this.bell(t + 0.02 + beat / 2, 784 * 2 ** (scale[Math.max(0, p - 2)]! / 12), 0.018, 1.6);
+    if (this.progress >= 0.75 && i % 8 === 4) for (const k of [0, 4, 7]) this.bell(t + 0.02 + k * 0.012, 196 * 2 ** (([0, 9, 5, 7][Math.floor(i / 4) % 4]! + k) / 12), 0.03, 3.8);
     if (i % 4 === 0) this.bell(t + 0.02, 98 * 2 ** ([0, 9, 5, 7][Math.floor(i / 4) % 4]! / 12), 0.06, 3.4);
     this.step++;
     this.nextNote = t + beat * (i % 16 === 15 ? 5 : 1);

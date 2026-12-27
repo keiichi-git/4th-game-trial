@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { AXLE, meshCar } from '../core/carShape';
+import { AXLE, carDistance, LAMP, meshCar } from '../core/carShape';
+import { noise2 } from '../core/noise';
 import type { VehicleState } from '../core/vehicle';
 import { snowSlab } from './buildings';
 import { Mesher, type Surface, type V3 } from './mesher';
@@ -53,7 +54,7 @@ export class CarModel {
   readonly body = new THREE.Group();
   readonly headlight: THREE.SpotLight;
   private wheels: { steer: THREE.Group; spin: THREE.Group; front: boolean }[] = [];
-  private tail: THREE.MeshBasicMaterial;
+  private tail: THREE.Color;
   private reverse: THREE.MeshBasicMaterial;
   private steering = new THREE.Group();
   private driver = new THREE.Group();
@@ -91,6 +92,9 @@ export class CarModel {
     const cap = new Mesher();
     this.buildInterior(parts);
     this.buildLuggage(parts, cap);
+    // ボンネットと屋根の前寄りに積もった、厚みのある雪
+    bodySnow(cap, 0.95, 0.02, 0.27, 0.4, 0.042, 1);
+    bodySnow(cap, 0.06, -0.02, 0.19, 0.36, 0.036, 2);
     const partMesh = new THREE.Mesh(parts.build(), solid);
     partMesh.castShadow = true;
     partMesh.receiveShadow = true;
@@ -106,22 +110,23 @@ export class CarModel {
     const back = new Mesher();
     const amber = new Mesher();
     for (const s of [-1, 1]) {
-      dome(lens, [1.355, 0.62, s * 0.42], new THREE.Vector3(1, 0.05, s * 0.1), 0.098, 0.05);
+      dome(lens, [LAMP.x + 0.004, LAMP.y, s * LAMP.z], new THREE.Vector3(1, 0, 0), 0.099, 0.045);
       dome(tail, [-1.42, 0.62, s * 0.43], new THREE.Vector3(-1, 0.14, s * 0.42), 0.052, 0.034);
       dome(tail, [-1.425, 0.53, s * 0.435], new THREE.Vector3(-1, 0.0, s * 0.42), 0.04, 0.026);
       dome(back, [-1.42, 0.455, s * 0.43], new THREE.Vector3(-1, -0.05, s * 0.4), 0.03, 0.02);
       dome(amber, [1.37, 0.455, s * 0.45], new THREE.Vector3(1, 0, s * 0.35), 0.035, 0.022);
     }
-    const lensMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(9, 7.8, 5.6), fog: false });
-    this.tail = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.6, 0.05, 0.02), fog: false });
+    const lensMat = lampLens(new THREE.Color(1, 0.88, 0.66), 'head');
+    const tailMat = lampLens(new THREE.Color(1.6, 0.05, 0.02), 'tail');
+    this.tail = tailMat.uniforms.uColor!.value as THREE.Color;
     this.reverse = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.1, 0.1, 0.1), fog: false });
     const amberMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.7, 0.25, 0.03), fog: false });
-    this.body.add(new THREE.Mesh(lens.build(), lensMat), new THREE.Mesh(tail.build(), this.tail), new THREE.Mesh(back.build(), this.reverse), new THREE.Mesh(amber.build(), amberMat));
+    this.body.add(new THREE.Mesh(lens.build(), lensMat), new THREE.Mesh(tail.build(), tailMat), new THREE.Mesh(back.build(), this.reverse), new THREE.Mesh(amber.build(), amberMat));
     this.addPlate(tex, uFront);
     this.addWheels(solid, chrome);
     this.addContactShade();
 
-    this.headlight = new THREE.SpotLight(0xfff0d2, 900, 80, 0.62, 0.5, 1.75);
+    this.headlight = new THREE.SpotLight(0xfff0d2, 3600, 110, 0.75, 0.9, 1.75);
     this.headlight.map = makeBeamTexture();
     // 実際の灯具より少し高く置き、雪面の凹凸に影が出る角度にする
     this.headlight.position.set(1.35, 0.98, 0);
@@ -145,7 +150,7 @@ export class CarModel {
     }
     this.steering.rotation.x = -v.steer * 4;
     const glow = signals.brake ? 7.5 : 1.7;
-    const c = this.tail.color;
+    const c = this.tail;
     c.r += (glow - c.r) * Math.min(1, dt * 22);
     c.g = c.r * 0.035;
     c.b = c.r * 0.014;
@@ -341,7 +346,7 @@ export class CarModel {
       p.push(...L, ...R, ...RT, ...L, ...RT, ...LT);
       uv.push(0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1);
     };
-    add(1.505, 0.36, 1, 0);
+    add(1.5, 0.462, 1, 0);
     add(-1.512, 0.46, -1, 0.1);
     g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
     g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
@@ -366,6 +371,66 @@ function dome(m: Mesher, at: V3, axis: THREE.Vector3, r: number, bulge: number):
   m.push(new THREE.Matrix4().compose(new THREE.Vector3(...at), q, new THREE.Vector3(1, 1, 1)));
   m.lathe([[r, 0], [r * 0.94, bulge * 0.35], [r * 0.75, bulge * 0.68], [r * 0.42, bulge * 0.93], [0.001, bulge]], 24, { color: col(0xffffff) });
   m.pop();
+}
+
+/** 反射鏡と縦溝（尾灯は同心の溝）が見えるレンズ */
+function lampLens(color: THREE.Color, kind: 'head' | 'tail'): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    uniforms: { uColor: { value: color } },
+    vertexShader: 'varying vec3 vO; void main() { vO = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: kind === 'head'
+      ? /* glsl */ `
+        varying vec3 vO;
+        uniform vec3 uColor;
+        void main() {
+          vec2 q = vec2(abs(vO.z) - ${LAMP.z}, vO.y - ${LAMP.y}) / 0.099;
+          float r = length(q);
+          float w = fwidth(q.x) * 8.0;
+          float flute = 0.5 + 0.5 * sin(q.x * 44.0) * smoothstep(3.0, 0.8, w);
+          float bowl = 0.35 + 0.65 * smoothstep(1.0, 0.2, r);
+          float hot = exp(-r * r * 9.0);
+          float rim = smoothstep(1.0, 0.86, r);
+          gl_FragColor = vec4(uColor * (hot * 13.0 + bowl * (0.75 + 1.1 * flute)) * mix(0.25, 1.0, rim), 1.0);
+        }`
+      : /* glsl */ `
+        varying vec3 vO;
+        uniform vec3 uColor;
+        void main() {
+          bool big = vO.y > 0.575;
+          vec2 q = vec2((abs(vO.z) - (big ? 0.43 : 0.435)) * 1.08, vO.y - (big ? 0.62 : 0.53)) / (big ? 0.052 : 0.04);
+          float r = length(q);
+          float w = fwidth(r) * 3.0;
+          float groove = 0.5 + 0.5 * cos(r * 20.0) * smoothstep(1.2, 0.3, w);
+          float hot = exp(-r * r * 5.0);
+          gl_FragColor = vec4(uColor * (0.18 + 0.34 * groove + hot * 1.5) + vec3(0.25, 0.07, 0.02) * uColor.r * hot, 1.0);
+        }`,
+  });
+}
+
+/** 車体の曲面に沿って積もった雪。縁は丸く、厚みがある */
+function bodySnow(m: Mesher, cx: number, cz: number, rx: number, rz: number, thick: number, seed: number): void {
+  const top = (x: number, z: number): number => {
+    let y = 1.48;
+    for (let i = 0; i < 60; i++) {
+      const d = carDistance(x, y, z);
+      if (d < 0.0015) break;
+      y -= d * 0.8;
+    }
+    return y;
+  };
+  m.grid(44, 9, (u, v) => {
+    const a = u * Math.PI * 2;
+    const c = Math.cos(a);
+    const s = Math.sin(a);
+    // 角の丸い四角に、溶けて欠けた縁の揺らぎを加える
+    const square = 1 / (Math.abs(c) ** 3 + Math.abs(s) ** 3) ** (1 / 3);
+    const edge = square * (0.92 + 0.22 * noise2(c * 1.6 + seed * 9, s * 1.6, 21) + 0.09 * noise2(c * 5 + seed, s * 5, 22));
+    const r = 1 - v;
+    const x = cx + c * r * edge * rx;
+    const z = cz - s * r * edge * rz;
+    const y = top(x, z) + thick * Math.sqrt(Math.max(0, 1 - r ** 5)) * (1 + 0.25 * noise2(x * 9, z * 9, seed)) - (v === 0 ? 0.006 : 0);
+    return [x, y, z];
+  }, { color: col(0xffffff) });
 }
 
 function ring(m: Mesher, at: V3, axis: THREE.Vector3, r: number, tube: number, s: Surface): void {
@@ -401,7 +466,7 @@ function roundBox(m: Mesher, cx: number, y: number, cz: number, w: number, h: nu
 
 function buildChrome(m: Mesher, S: Surface): void {
   for (const s of [-1, 1]) {
-    ring(m, [1.352, 0.62, s * 0.42], new THREE.Vector3(1, 0.05, s * 0.1), 0.103, 0.014, S);
+    ring(m, [LAMP.x + 0.008, LAMP.y, s * LAMP.z], new THREE.Vector3(1, 0, 0), 0.107, 0.015, S);
     ring(m, [-1.418, 0.62, s * 0.43], new THREE.Vector3(-1, 0.14, s * 0.42), 0.055, 0.007, S);
     ring(m, [-1.423, 0.53, s * 0.435], new THREE.Vector3(-1, 0, s * 0.42), 0.043, 0.006, S);
     // ドアの取っ手
@@ -422,7 +487,16 @@ function buildChrome(m: Mesher, S: Surface): void {
       const bow = 1 - Math.abs(u) ** 3.2;
       return [e * (1.17 + 0.345 * bow), 0.335, u * 0.63];
     };
-    for (let i = 0; i < n; i++) m.rod(p(i), p(i + 1), 0.028, 9, S);
+    // 1 本の管として滑らかにつなぐ
+    m.grid(44, 10, (u, v) => {
+      const at = p(u * n);
+      const a = p(Math.max(0, u * n - 0.2));
+      const b = p(Math.min(n, u * n + 0.2));
+      const len = Math.hypot(b[0] - a[0], b[2] - a[2]) || 1;
+      const t = v * Math.PI * 2 * e;
+      const out = Math.cos(t) * 0.031;
+      return [at[0] + ((b[2] - a[2]) / len) * out, at[1] + Math.sin(t) * 0.036, at[2] - ((b[0] - a[0]) / len) * out];
+    }, S);
     for (const s of [-1, 1]) {
       m.rod([e * 1.515, 0.29, s * 0.27], [e * 1.515, 0.43, s * 0.27], 0.021, 8, S);
       m.at(e * 1.515, 0.43, s * 0.27);
@@ -450,11 +524,22 @@ function lampLit<T extends THREE.MeshStandardMaterial>(material: T, key: string,
         vec3 r = reflect(-wV, wN);
         float rough = max(roughnessFactor, 0.12);
         float power = 2.0 / (rough * rough * rough * rough) * 0.5;
-        float fr = metalnessFactor > 0.5 ? 0.9 : 0.05 + 0.95 * pow(1.0 - max(0.0, dot(wV, wN)), 5.0);
+        float fr = metalnessFactor > 0.5 ? 0.9 : 0.09 + 0.91 * pow(1.0 - max(0.0, dot(wV, wN)), 5.0);
         for (int i = 0; i < ${CAR_LAMPS}; i++) {
           vec3 d = normalize(uCarLamps[i].xyz - vWPos);
           float c = max(0.0, dot(r, d));
           extra += uCarLampColors[i] * min(uCarLamps[i].w, 1.2) * (pow(c, min(power, 900.0)) * 9.0 + pow(c, 28.0) * 0.5) * fr * ${gain.toFixed(2)};
+        }
+        // 通りの両側に並ぶ窓明かりの映り込み。走ると車体の上を流れていく
+        float near = lum(townLight(vWPos, vec3(0.0, 1.0, 0.0)));
+        if (near > 0.02 && abs(r.z) > 0.12) {
+          vec3 q = r * (8.5 / abs(r.z));
+          vec2 cell = vec2((vWPos.x + q.x) / 1.75, (q.y + 0.4) / 2.7);
+          vec2 f = abs(fract(cell) - 0.5);
+          float blur = 0.05 + rough * 0.25;
+          float win = smoothstep(0.42 + blur, 0.42 - blur, f.x) * smoothstep(0.32 + blur, 0.32 - blur, f.y) * step(0.0, cell.y) * step(cell.y, 3.0);
+          win *= 0.45 + 0.55 * fract(sin(dot(floor(cell), vec2(12.9, 78.2))) * 43758.5);
+          extra += vec3(1.0, 0.56, 0.22) * win * min(near * 1.4, 1.0) * smoothstep(0.12, 0.3, abs(r.z)) * fr * 2.4 * ${gain.toFixed(2)};
         }
         // 足元の雪からの照り返し
         extra += townLight(vWPos, vec3(0.0, 1.0, 0.0)) * max(0.0, -r.y + 0.12) * fr * 0.5 * ${gain.toFixed(2)};
@@ -514,7 +599,7 @@ function makePaint(env: THREE.Texture): THREE.MeshPhysicalMaterial {
       float low = smoothstep(0.46, 0.22, vO.y + (dirt - 0.5) * 0.30);
       float rear = smoothstep(-1.2, -1.45, vO.x) * smoothstep(0.75, 0.35, vO.y + (dirt - 0.5) * 0.5) * 0.45;
       float dust = max(low * 0.6, rear) * smoothstep(0.30, 0.85, dirt + 0.18);
-      float top = smoothstep(0.80, 0.97, on.y) * smoothstep(0.42, 0.66, texture2D(uNoise, vO.xz * 0.9 + 0.2).r + texture2D(uNoise, vO.xz * 3.1).g * 0.2 - 0.05) * step(0.6, vO.y) * 0.85;
+      float top = smoothstep(0.80, 0.97, on.y) * smoothstep(0.42, 0.66, texture2D(uNoise, vO.xz * 0.9 + 0.2).r + texture2D(uNoise, vO.xz * 3.1).g * 0.2 - 0.05) * step(0.6, vO.y) * 0.28;
       float cover = max(dust, top);
       vec3 grime = mix(vec3(0.17, 0.165, 0.165), vec3(0.42, 0.44, 0.48), smoothstep(0.55, 0.8, dirt));
       diffuseColor.rgb = mix(diffuseColor.rgb, grime, dust * (1.0 - top));
@@ -522,7 +607,7 @@ function makePaint(env: THREE.Texture): THREE.MeshPhysicalMaterial {
       roughnessFactor = mix(roughnessFactor, 0.95, cover);
       // 車内側と車輪の奥は暗く
       float hollow = gl_FrontFacing ? 0.0 : 1.0;
-      float insideCabin = step(0.62, vO.y) * step(dot(on, vec3(vO.x + 0.2, vO.y - 0.95, vO.z * 1.3)), 0.0);
+      float insideCabin = step(0.62, vO.y) * step(dot(on, vec3(vO.x + 0.2, vO.y - 0.95, vO.z * 1.3)), 0.0) * step(-1.02, vO.x) * step(vO.x, 0.62);
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.16, 0.13, 0.11), insideCabin);
       float well = step(length(vec2(abs(vO.x - 0.01) - 0.92, vO.y - 0.27)), 0.333);
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.010), max(hollow, well));

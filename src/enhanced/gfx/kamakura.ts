@@ -4,6 +4,7 @@ import { noise2 } from '../core/noise';
 import { meshField } from '../core/surfaceNets';
 import type { Lantern } from '../core/town';
 import { Mesher, type Surface } from './mesher';
+import { buildHalos } from './particles';
 import { patchNight } from './shading';
 import { DETAIL } from './textures';
 
@@ -21,7 +22,7 @@ function kamakuraDistance(x: number, y: number, z: number): number {
 }
 
 export function buildKamakura(lanterns: readonly Lantern[], solid: THREE.Material): { group: THREE.Group; setLevel(i: number, level: number): void } {
-  const mesh = meshField(kamakuraDistance, { x0: -2.15, y0: -0.3, sizeX: 4.4, sizeY: 2.25, halfZ: 2.2, cell: 0.07 });
+  const mesh = meshField(kamakuraDistance, { x0: -2.15, y0: -0.3, sizeX: 4.4, sizeY: 2.25, halfZ: 2.2, cell: 0.085 });
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(mesh.position, 3));
   g.setAttribute('normal', new THREE.BufferAttribute(mesh.normal, 3));
@@ -55,6 +56,25 @@ export function buildKamakura(lanterns: readonly Lantern[], solid: THREE.Materia
       float lit = lum(reflectedLight.directDiffuse + reflectedLight.indirectDiffuse + extra);
       extra += snowGlint(vWPos, wV, wDist) * lit * 7.0;`,
   });
+  // 目印：入口脇の竿に下げた紙灯籠。ともる前は雪明かりのような青白さ、ともると暖かい色に変わる
+  const pole = new Mesher();
+  const bamboo: Surface = { color: new THREE.Color(0x6d5a34), rough: 0.6, snow: 0.8 };
+  pole.rod([1.25, -0.5, 1.75], [1.33, 2.75, 1.72], 0.032, 7, bamboo, 0.022);
+  pole.rod([1.33, 2.72, 1.72], [1.95, 2.62, 1.6], 0.018, 5, bamboo, 0.012);
+  pole.rod([1.92, 2.62, 1.6], [1.92, 2.5, 1.6], 0.008, 4, bamboo);
+  for (const y of [1.93, 2.46]) pole.box(1.92, y, 1.6, 0.3, 0.035, 0.3, bamboo);
+  const shade = new Mesher();
+  shade.at(1.92, 1.96, 1.6);
+  shade.lathe([[0.1, 0], [0.15, 0.06], [0.17, 0.25], [0.15, 0.44], [0.1, 0.5]], 14, { color: new THREE.Color(0xffffff) });
+  shade.pop();
+  const poles = new THREE.InstancedMesh(pole.build(), solid, lanterns.length);
+  const shades = new THREE.InstancedMesh(shade.build(), new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false }), lanterns.length);
+  const halo = buildHalos(lanterns.map((l) => {
+    const a = l.yaw - Math.PI / 2;
+    return { x: l.x + Math.cos(a) * 1.92 + Math.sin(a) * 1.6, y: l.y + 2.2, z: l.z - Math.sin(a) * 1.92 + Math.cos(a) * 1.6, size: 2.6, color: [1, 1, 1] as const };
+  }));
+  const haloColor = (halo.geometry as THREE.BufferGeometry).getAttribute('aColor') as THREE.InstancedBufferAttribute;
+
   const domes = new THREE.InstancedMesh(g, material, lanterns.length);
 
   // 中の台・火鉢・座布団、入口脇のつらら灯籠
@@ -85,14 +105,21 @@ export function buildKamakura(lanterns: readonly Lantern[], solid: THREE.Materia
     level.needsUpdate = true;
     flames.setColorAt(i, color.setRGB(0.3 + 11 * value, 0.09 + 5.2 * value, 0.02 + 1.5 * value));
     flames.instanceColor!.needsUpdate = true;
+    const mixed = (cold: number, warm: number): number => cold + (warm - cold) * value;
+    shades.setColorAt(i, color.setRGB(mixed(0.26, 4.6), mixed(0.6, 2.1), mixed(1.35, 0.6)));
+    shades.instanceColor!.needsUpdate = true;
+    haloColor.setXYZ(i, mixed(0.13, 1.5), mixed(0.3, 0.78), mixed(0.7, 0.3));
+    haloColor.needsUpdate = true;
   };
   lanterns.forEach((l, i) => {
     matrix.makeRotationY(l.yaw - Math.PI / 2).setPosition(l.x, l.y, l.z);
-    for (const o of [domes, things, flames]) o.setMatrixAt(i, matrix);
+    for (const o of [domes, things, flames, poles, shades]) o.setMatrixAt(i, matrix);
     setLevel(i, 0);
   });
   domes.castShadow = domes.receiveShadow = things.receiveShadow = true;
-  for (const o of [domes, things, flames]) {
+  poles.castShadow = true;
+  group.add(halo);
+  for (const o of [domes, things, flames, poles, shades]) {
     o.computeBoundingSphere();
     group.add(o);
   }

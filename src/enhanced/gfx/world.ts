@@ -16,6 +16,8 @@ import { Forest } from './trees';
 export interface WorldOptions {
   terrainSegments: number;
   nearTrees: number;
+  /** 細かな部品を描く距離 */
+  fineDistance: number;
   anisotropy: number;
 }
 
@@ -28,6 +30,7 @@ export interface WorldScene {
   front: THREE.DataArrayTexture;
   /** かまくら内側の明るさ（0〜1） */
   setLantern(i: number, level: number): void;
+  updateDetail(x: number, z: number): void;
 }
 
 const BLOCK = 48;
@@ -53,7 +56,7 @@ export async function buildWorld(town: Town, options: WorldOptions, progress: (r
     const key = `${Math.floor(x / BLOCK)},${Math.floor(z / BLOCK)}`;
     let b = blocks.get(key);
     if (!b) {
-      b = { solid: new Mesher(), snow: new Mesher(), glass: new GlassMesher(), vents };
+      b = { solid: new Mesher(), snow: new Mesher(), glass: new GlassMesher(), fine: new Mesher(), vents };
       blocks.set(key, b);
     }
     return b;
@@ -62,7 +65,7 @@ export async function buildWorld(town: Town, options: WorldOptions, progress: (r
   for (const l of town.lamps) buildLamp(l, block(l.x, l.z));
   for (const p of town.props) buildProp(p, block(p.x, p.z), textures);
   for (const f of town.footBridges) buildFootBridge(f, block(f.x, f.z), textures);
-  const wide: Parts = { solid: new Mesher(), snow: new Mesher(), glass: new GlassMesher(), vents };
+  const wide: Parts = { solid: new Mesher(), snow: new Mesher(), glass: new GlassMesher(), fine: new Mesher(), vents };
   buildQuay(wide);
   buildRoadBridges(wide);
   buildGuardRails(town, wide);
@@ -71,6 +74,16 @@ export async function buildWorld(town: Town, options: WorldOptions, progress: (r
 
   const front = textures.front.build(options.anisotropy);
   const glass = makeGlassMaterial(front, textures.inner);
+  const fine: { mesh: THREE.Mesh; x: number; z: number }[] = [];
+  for (const [key, part] of blocks) {
+    if (part.fine.empty) continue;
+    const [cx, cz] = key.split(',').map(Number) as [number, number];
+    const mesh = new THREE.Mesh(part.fine.build(), solid);
+    mesh.receiveShadow = true;
+    mesh.matrixAutoUpdate = false;
+    scene.add(mesh);
+    fine.push({ mesh, x: (cx + 0.5) * BLOCK, z: (cz + 0.5) * BLOCK });
+  }
   for (const part of [...blocks.values(), wide]) {
     for (const [mesher, material] of [[part.solid, solid], [part.snow, snow], [part.glass, glass]] as const) {
       if (mesher.empty) continue;
@@ -95,5 +108,8 @@ export async function buildWorld(town: Town, options: WorldOptions, progress: (r
     snow,
     front,
     setLantern: kamakura.setLevel,
+    updateDetail(x, z) {
+      for (const f of fine) f.mesh.visible = Math.hypot(Math.max(0, Math.abs(f.x - x) - BLOCK / 2), Math.max(0, Math.abs(f.z - z) - BLOCK / 2)) < options.fineDistance;
+    },
   };
 }

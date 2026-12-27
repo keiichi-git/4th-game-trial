@@ -192,13 +192,23 @@ export function buildMountains(): THREE.Mesh {
       vec4 a = texture2D(uNoise, vWPos.xz * 0.0017);
       vec4 b = texture2D(uNoise, vWPos.xz * 0.0093);
       vec4 c = texture2D(uNoise, vWPos.xz * 0.047);
+      vec3 geoN = wN;
       wN = normalize(wN + vec3(b.b - 0.5, 0.0, b.a - 0.5) * 0.85 + vec3(c.b - 0.5, 0.0, c.a - 0.5) * 0.4);
       // 標高が下がるほど針葉樹の森になる
       float treeLine = 170.0 + (a.r - 0.5) * 150.0;
       float forest = smoothstep(treeLine + 40.0, treeLine - 60.0, vWPos.y) * smoothstep(0.42, 0.56, b.r * 0.34 + texture2D(uNoise, vWPos.xz * 0.021).g * 0.62 + a.g * 0.08);
-      float rock = smoothstep(0.80, 0.60, wN.y + (c.r - 0.5) * 0.25) * smoothstep(110.0, 230.0, vWPos.y);
+      // 急斜面は横から見た向きで模様を貼り、縦に走る岩筋と雪の溝を大小 2 段で入れる
+      vec3 side = abs(geoN);
+      float pick = smoothstep(0.35, 0.65, side.x / (side.x + side.z + 1e-4));
+      vec4 g1 = mix(texture2D(uNoise, vec2(vWPos.x * 0.0085, vWPos.y * 0.0021)), texture2D(uNoise, vec2(vWPos.z * 0.0085, vWPos.y * 0.0021)), pick);
+      vec4 g2 = mix(texture2D(uNoise, vec2(vWPos.x * 0.031, vWPos.y * 0.0105)), texture2D(uNoise, vec2(vWPos.z * 0.031, vWPos.y * 0.0105)), pick);
+      float steep = smoothstep(0.90, 0.62, geoN.y);
+      vec2 ridge = (g1.ba - 0.5) * 1.1 + (g2.ba - 0.5) * 0.7;
+      wN = normalize(wN + mix(vec3(ridge.x, 0.0, 0.0), vec3(0.0, 0.0, ridge.x), pick) * steep + vec3(0.0, ridge.y * 0.5 * steep, 0.0));
+      float cliff = g1.r * 0.55 + g2.g * 0.45 + (0.80 - geoN.y) * 0.35;
+      float rock = steep * smoothstep(0.47, 0.60, cliff) * smoothstep(70.0, 190.0, vWPos.y);
       vec3 snow = vec3(0.80, 0.86, 0.95);
-      diffuseColor.rgb = mix(snow, vec3(0.050, 0.068, 0.085), max(forest * 0.86, rock * 0.75));
+      diffuseColor.rgb = mix(mix(snow, vec3(0.115, 0.125, 0.150) * (0.55 + g2.r * 0.9), rock * 0.86), vec3(0.050, 0.068, 0.085), forest * 0.86);
       moonShade = mix(1.0, 0.8, forest);`,
     // 逆光の斜面でも、雪は空の明るさを受けて青白く見える
     light: 'reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(0.020, 0.032, 0.062) * (0.5 + 0.5 * wN.y);',

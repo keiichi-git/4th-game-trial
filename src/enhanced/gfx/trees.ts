@@ -80,7 +80,7 @@ function bareTree(seed: number, depth: number): THREE.BufferGeometry {
   const grow = (from: THREE.Vector3, dir: THREE.Vector3, len: number, r: number, level: number): void => {
     let p = from;
     const d = dir.clone();
-    const parts = level === 0 ? 3 : 2;
+    const parts = level === 0 ? 3 : level < depth ? 2 : 1;
     for (let i = 0; i < parts; i++) {
       d.x += (rng() - 0.5) * 0.3;
       d.z += (rng() - 0.5) * 0.3;
@@ -98,11 +98,11 @@ function bareTree(seed: number, depth: number): THREE.BufferGeometry {
       }
       p = q;
       if (level < depth && (i > 0 || level > 0)) {
-        const n = level === 0 ? 3 : 2;
+        const n = level === 0 || level === depth - 1 ? 3 : 2;
         for (let k = 0; k < n; k++) {
           const az = rng() * Math.PI * 2;
-          const side = new THREE.Vector3(Math.cos(az), 0.35 + rng() * 0.5, Math.sin(az));
-          grow(p, side.multiplyScalar(0.75).add(d.clone().multiplyScalar(0.65)).normalize(), len * (0.52 + rng() * 0.18), r1 * 0.58, level + 1);
+          const side = new THREE.Vector3(Math.cos(az), 0.05 + rng() * 0.4, Math.sin(az));
+          grow(p, side.multiplyScalar(0.85).add(d.clone().multiplyScalar(0.5)).normalize(), len * (0.52 + rng() * 0.18), r1 * 0.58, level + 1);
         }
       }
     }

@@ -785,38 +785,37 @@ export function makeFrondTexture(): THREE.CanvasTexture {
 }
 
 /** ヘッドライトの配光。左右 2 灯の明るい芯と、上側の明暗の境目 */
-export function makeBeamTexture(): THREE.CanvasTexture {
+/** 左右 2 灯の配光。路面が手前から 35m 先までほぼ同じ明るさに見えるよう、遠くへ向かう光ほど強くする */
+export function makeBeamTexture(): THREE.DataTexture {
   const n = 256;
-  const [c, g] = canvas(n, n);
-  const img = g.createImageData(n, n);
+  const data = new Uint16Array(n * n * 4);
+  const spread = Math.tan(0.75);
   for (let y = 0; y < n; y++) {
     for (let x = 0; x < n; x++) {
-      const u = (x / n) * 2 - 1;
-      const v = 1 - (y / n) * 2;
+      const tx = (((x + 0.5) / n) * 2 - 1) * spread;
+      const ty = (((y + 0.5) / n) * 2 - 1) * spread;
+      // 灯具は高さ約 1m、光軸は少し下向き。この向きの光が路面に届く距離
+      const down = 0.071 - ty;
+      const reach = Math.min(40, 0.98 / Math.max(0.02, down));
       let e = 0;
-      for (const cx of [-0.13, 0.13]) {
-        const dx = (u - cx) / 0.34;
-        const dy = (v + 0.09) / 0.15;
-        e += 0.62 * Math.exp(-(dx * dx + dy * dy));
-        const wx = (u - cx * 1.6) / 0.66;
-        const wy = (v + 0.26) / 0.34;
-        e += 0.1 * Math.exp(-(wx * wx + wy * wy));
+      for (const side of [-1, 1]) {
+        const a = (tx - side * 0.07) / 0.2;
+        const b = (tx - side * 0.2) / 0.5;
+        e += 0.62 * Math.exp(-a * a) * (reach / 40) ** 1.95 + 0.2 * Math.exp(-b * b) * (reach / 40) ** 1.7;
       }
-      // すれ違い用ライトの明暗境界（左側だけ少し上がる）
-      const cut = 0.06 + Math.max(0, -u) * 0.12;
-      e *= 0.06 + 0.94 / (1 + Math.exp((v - cut) * 34));
-      e *= Math.max(0, 1 - (u * u + v * v)) ** 0.5;
+      // すれ違い用の明暗境界。上へは散乱光だけがわずかに漏れる
+      const cut = 0.075 + Math.max(0, -tx) * 0.1;
+      e *= 0.05 + 0.95 / (1 + Math.exp((ty - cut) * 70));
       const o = (y * n + x) * 4;
-      const k = Math.min(1, e);
-      img.data[o] = 255 * k;
-      img.data[o + 1] = 246 * k;
-      img.data[o + 2] = 222 * k;
-      img.data[o + 3] = 255;
+      data[o] = THREE.DataUtils.toHalfFloat(e);
+      data[o + 1] = THREE.DataUtils.toHalfFloat(e * 0.965);
+      data[o + 2] = THREE.DataUtils.toHalfFloat(e * 0.88);
+      data[o + 3] = THREE.DataUtils.toHalfFloat(1);
     }
   }
-  g.putImageData(img, 0, 0);
-  const tex = new THREE.CanvasTexture(c);
-  tex.colorSpace = THREE.NoColorSpace;
+  const tex = new THREE.DataTexture(data, n, n, THREE.RGBAFormat, THREE.HalfFloatType);
+  tex.minFilter = tex.magFilter = THREE.LinearFilter;
+  tex.needsUpdate = true;
   return tex;
 }
 

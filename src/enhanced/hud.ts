@@ -10,6 +10,7 @@ export class Hud {
   private readonly river = new Path2D();
   private speed = -1;
   private toastTimer = 0;
+  private charge = 0;
 
   constructor(private readonly root: HTMLElement) {
     this.map = this.el<HTMLCanvasElement>('.map');
@@ -72,7 +73,20 @@ export class Hud {
     this.el('.finale .time').textContent = formatTime(time);
     this.el('.finale .best').textContent = best !== undefined && best < time ? `これまでの最短 ${formatTime(best)}` : '最短記録です';
     this.root.classList.add('done');
-    window.setTimeout(() => this.root.classList.remove('done'), 9000);
+  }
+
+  closeFinale(): void {
+    this.root.classList.remove('done');
+  }
+
+  /** 火が移る間だけ出る小さな輪（0〜1、0 で消える） */
+  setCharge(ratio: number): void {
+    const value = Math.round(ratio * 100);
+    if (value === this.charge) return;
+    this.charge = value;
+    const e = this.el('.charge');
+    e.classList.toggle('show', value > 0);
+    if (value > 0) e.style.setProperty('--p', `${value}%`);
   }
 
   /** 進行方向を上にした地図。まだ灯っていないかまくらは輪郭だけ */

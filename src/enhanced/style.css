@@ -150,6 +150,23 @@ svg {
   font-size: 12px;
   opacity: 0.7;
 }
+.charge {
+  position: absolute;
+  left: 50%;
+  top: 30%;
+  width: 46px;
+  height: 46px;
+  margin-left: -23px;
+  border-radius: 50%;
+  background: conic-gradient(var(--amber) var(--p, 0%), rgba(226, 236, 255, 0.22) 0);
+  -webkit-mask: radial-gradient(closest-side, transparent 80%, #000 82%);
+  mask: radial-gradient(closest-side, transparent 80%, #000 82%);
+  opacity: 0;
+  transition: opacity 0.25s;
+}
+.charge.show {
+  opacity: 1;
+}
 .toast {
   position: absolute;
   left: 50%;
@@ -174,7 +191,23 @@ svg {
   transition: opacity 0.9s;
 }
 .title {
-  top: 15%;
+  top: 13%;
+}
+/* 明るい格子窓の上でも読めるよう、文字の裏だけをやわらかく暗くする */
+.title::before,
+.finale::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: -52px -90px -60px;
+  background: radial-gradient(closest-side, rgba(5, 9, 22, 0.74), rgba(5, 9, 22, 0.52) 48%, rgba(5, 9, 22, 0));
+}
+.top-left::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: -40px -60px -40px -60px;
+  background: radial-gradient(closest-side, rgba(5, 9, 22, 0.62), rgba(5, 9, 22, 0));
 }
 .title h1,
 .finale h2 {
@@ -184,7 +217,9 @@ svg {
   text-shadow: 0 2px 26px rgba(4, 8, 20, 0.85), 0 0 60px rgba(255, 170, 90, 0.28);
 }
 .title p {
-  margin: 4px 0;
+  margin: 6px 0;
+  font-weight: 500;
+  font-size: 16px;
   word-break: keep-all;
 }
 kbd {
@@ -204,11 +239,49 @@ kbd {
   opacity: 0;
 }
 .finale {
-  top: 17%;
+  bottom: 7%;
+  width: min(94vw, 780px);
   opacity: 0;
 }
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+  margin-top: 14px;
+}
+.choices button {
+  min-height: 46px;
+  padding: 0 22px;
+  border: 1px solid var(--edge);
+  border-radius: 23px;
+  background: var(--glass);
+  color: var(--ink);
+  font: 500 15px/1 inherit;
+  font-family: inherit;
+  cursor: pointer;
+}
+.choices button:first-child {
+  border-color: var(--amber);
+  background: rgba(150, 82, 26, 0.55);
+}
+.done .choices button {
+  pointer-events: auto;
+}
+.finale:not(.done *) {
+  visibility: hidden;
+}
+.done .title,
+.done .charge,
+.done .pads,
+.done .speed,
+.done .toast {
+  display: none;
+}
 .finale h2 {
-  font-size: clamp(24px, 4.4vw, 42px);
+  font-size: clamp(24px, 4.2vw, 40px);
+  word-break: keep-all;
+  text-wrap: balance;
 }
 .finale p {
   margin: 0;
@@ -287,8 +360,7 @@ kbd {
   border-radius: 38px;
   background: var(--glass);
   box-shadow: inset 0 0 0 1px var(--edge);
-  pointer-events: auto;
-  touch-action: none;
+  transition: transform 0.15s;
 }
 .knob {
   width: 54px;
@@ -301,6 +373,15 @@ kbd {
 .steer.on .knob {
   transition: none;
   background: rgba(255, 191, 115, 0.5);
+}
+.zone {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 50%;
+  height: 62%;
+  pointer-events: auto;
+  touch-action: none;
 }
 .pedals {
   position: absolute;
@@ -321,6 +402,14 @@ kbd {
   pointer-events: auto;
   touch-action: none;
 }
+.hand {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 14px);
+  width: 64px;
+  height: 48px;
+  border-radius: 24px;
+}
 .brake {
   width: 64px;
   height: 64px;
@@ -336,7 +425,7 @@ kbd {
 }
 @media (pointer: coarse) {
   .speed {
-    bottom: calc(max(22px, env(safe-area-inset-bottom) + 10px) + 102px);
+    bottom: calc(max(22px, env(safe-area-inset-bottom) + 10px) + 168px);
   }
   .speed b {
     font-size: 34px;

@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import { clamp, damp, lerp, smoothstep } from './core/noise';
 import type { VehicleState } from './core/vehicle';
-import { nearestRoad, surfaceHeight, terrainHeight } from './core/world';
+import { LOOKOUT_S, nearestRoad, roadAt, roads, surfaceHeight, terrainHeight } from './core/world';
+
+const lookout = roadAt(roads[0]!, LOOKOUT_S);
 
 export type View = 'chase' | 'low' | 'hood';
 const ORDER: View[] = ['chase', 'low', 'hood'];
@@ -15,6 +17,10 @@ export class ChaseCamera {
   private ready = false;
   private shake = 0;
   private time = 0;
+  /** 曲がる側へ寄せる量（m）。車が行き先を隠さないようにする */
+  private side = 0;
+  /** 展望所で町のほうへ振り向く角度 */
+  private glance = 0;
 
   constructor(readonly camera: THREE.PerspectiveCamera) {}
 
@@ -66,12 +72,18 @@ export class ChaseCamera {
     if (!this.ready) this.yaw = goalYaw;
     const diff = Math.atan2(Math.sin(goalYaw - this.yaw), Math.cos(goalYaw - this.yaw));
     this.yaw += diff * damp(lerp(2.6, 4.6, fast), dt);
-    const dist = (low ? 3.9 : 5.0) + fast * 0.7 + (wide - 1) * 0.6;
-    const height = (low ? 0.95 : 1.95) + (wide - 1) * 0.7;
-    const cx = Math.cos(this.yaw);
-    const cz = -Math.sin(this.yaw);
-    let gx = v.x - cx * dist;
-    let gz = v.z - cz * dist;
+    const dist = (low ? 4.1 : 5.9) + fast * 0.9 + (wide - 1) * 0.6;
+    const height = (low ? 0.95 : 2.35) + (wide - 1) * 0.7;
+    this.side += (clamp(v.steer * 3.2, -1, 1) * 0.65 * (low ? 0.6 : 1) - this.side) * damp(1.8, dt);
+    // 展望所では町のほうへ目を向ける。止まるとさらに大きく見渡す
+    const toLook = Math.hypot(v.x - lookout.x, v.z - lookout.z);
+    const north = Math.atan2(Math.sin(Math.PI / 2 - v.yaw), Math.cos(Math.PI / 2 - v.yaw));
+    const turn = Math.abs(north) < 2.4 ? clamp(north, -1, 1) * smoothstep(36, 14, toLook) * lerp(1, 0.4, smoothstep(1, 7, speed)) : 0;
+    this.glance += (turn - this.glance) * damp(1.6, dt);
+    const cx = Math.cos(this.yaw + this.glance);
+    const cz = -Math.sin(this.yaw + this.glance);
+    let gx = v.x - cx * dist + cz * this.side;
+    let gz = v.z - cz * dist - cx * this.side;
     // 道の外へ出るぶんを内側へ戻す
     for (let i = 0; i < 3; i++) {
       const hit = nearestRoad(gx, gz);
@@ -86,15 +98,16 @@ export class ChaseCamera {
     const ground = Math.max(surfaceHeight(gx, gz), nearestRoad(gx, gz)?.bridge ? -9 : terrainHeight(gx, gz));
     // 坂では傾きに半分だけ沿わせる
     const base = v.y - Math.sin(v.pitch) * dist * 0.55;
-    const gy = Math.max(base + height, ground + 0.75);
+    const gy = Math.max(base + height + Math.abs(this.glance) * 1.6, ground + 0.75);
     if (!this.ready) this.pos.set(gx, gy, gz);
     this.pos.x += (gx - this.pos.x) * damp(16, dt);
     this.pos.z += (gz - this.pos.z) * damp(16, dt);
     this.pos.y += (gy - this.pos.y) * damp(7, dt);
-    const ahead = 2.6 + fast * 2.4;
-    const lx = v.x + Math.cos(goalYaw) * ahead;
-    const lz = v.z - Math.sin(goalYaw) * ahead;
-    const ly = v.y + (low ? 0.95 : 1.12) + Math.sin(v.pitch) * ahead * 0.8;
+    const ahead = 5 + fast * 3;
+    const lookYaw = goalYaw + this.glance;
+    const lx = v.x + Math.cos(lookYaw) * ahead + cz * this.side * 0.6;
+    const lz = v.z - Math.sin(lookYaw) * ahead - cx * this.side * 0.6;
+    const ly = v.y + (low ? 0.95 : 0.85) + Math.sin(v.pitch) * ahead * 0.8 * (1 - Math.min(1, Math.abs(this.glance) * 2)) - Math.abs(this.glance) * 0.9;
     if (!this.ready) this.look.set(lx, ly, lz);
     const k = damp(12, dt);
     this.look.x += (lx - this.look.x) * k;

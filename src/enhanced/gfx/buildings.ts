@@ -9,6 +9,8 @@ export interface Parts {
   solid: Mesher;
   snow: Mesher;
   glass: GlassMesher;
+  /** 遠くでは描かない細かな部品（手すりの桟、つらら、薪など） */
+  fine: Mesher;
   /** 湯気・煙の出る場所 */
   vents: { x: number; y: number; z: number; size: number }[];
 }
@@ -47,7 +49,7 @@ const WHITE = col(0xffffff);
 const WARM_TINT = col(0xffd9a8);
 
 export function buildBuilding(b: Building, out: Parts, tex: TownTextures): void {
-  for (const m of [out.solid, out.snow, out.glass]) m.at(b.x, b.y, b.z, b.yaw);
+  for (const m of [out.solid, out.snow, out.glass, out.fine]) m.at(b.x, b.y, b.z, b.yaw);
   const rng = makeRng(b.seed);
   switch (b.style) {
     case 'ryokan': ryokan(b, out, tex, rng); break;
@@ -58,7 +60,7 @@ export function buildBuilding(b: Building, out: Parts, tex: TownTextures): void 
     case 'lodge': lodge(b, out, tex, rng); break;
     case 'shrine': shrine(b, out); break;
   }
-  for (const m of [out.solid, out.snow, out.glass]) m.pop();
+  for (const m of [out.solid, out.snow, out.glass, out.fine]) m.pop();
 }
 
 function vent(b: Building, out: Parts, lx: number, y: number, lz: number, size: number): void {
@@ -190,17 +192,46 @@ function litInner(rng: Rng, warm: readonly number[], dark = 0.2): [number, numbe
   return [warm[Math.floor(rng() * warm.length)]!, 0.75 + rng() * 0.65];
 }
 
+/** 裏手：階ごとの窓、勝手口、軒灯、薪、雪に埋もれたガスボンベ */
+function backSide(out: Parts, b: Building, floors: readonly number[], rng: Rng, frame: Surface): void {
+  const w = b.width;
+  for (const m of [out.solid, out.glass, out.snow, out.fine]) m.at(0, 0, -b.depth / 2, Math.PI);
+  const n = Math.max(2, Math.round(w / 2.6));
+  floors.forEach((y, f) => {
+    for (let i = 0; i < n; i++) {
+      if (rng() < 0.2 || (f === 0 && i === n - 1)) continue;
+      const [inner, bright] = litInner(rng, [INNER.shoji, INNER.room, INNER.curtain, INNER.shojiPerson], 0.28);
+      window3d(out, ((i + 0.5) / n - 0.5) * (w - 0.8), y + 0.95, 0, 1.25, 1.2, rng() < 0.4 ? FRONT.shojiGrid : FRONT.sash, inner, bright, frame);
+    }
+  });
+  const door = ((n - 0.5) / n - 0.5) * (w - 0.8);
+  window3d(out, door, 0.12, 0, 0.95, 2.0, FRONT.lattice, INNER.hall, 0.8, frame);
+  out.solid.box(door, 2.35, 0.45, 1.7, 0.08, 0.9, WOOD_DARK);
+  snowSlab(out.snow, door, 2.42, 0.47, 1.76, 0.96, 0.26, b.seed % 31);
+  chochin(out, door - 0.75, 1.75, 0.3, 0.1, 0.24, FRONT.sash, 1.4);
+  // 薪の山
+  const x0 = -w / 2 + 0.7;
+  for (let r = 0; r < 5; r++) {
+    for (let k = 0; k < 9 - (r % 2); k++) {
+      const x = x0 + (k + (r % 2) * 0.5) * 0.17;
+      out.fine.rod([x, 0.2 + r * 0.15, 0.08], [x, 0.2 + r * 0.15, 0.5], 0.08, 6, { color: col([0x8a6240, 0x73502f, 0x9a7450][(k + r) % 3]!), layer: DETAIL.wood, rough: 0.9, snow: 0.5 });
+    }
+  }
+  snowSlab(out.snow, x0 + 0.68, 0.9, 0.29, 1.6, 0.5, 0.22, 7);
+  for (const m of [out.solid, out.glass, out.snow, out.fine]) m.pop();
+}
+
 /** 側面・背面に小さな窓を散らす */
 function sideWindows(out: Parts, b: Building, y: number, rng: Rng, inners: readonly number[], front: number, frame: Surface): void {
   for (const s of [1, -1]) {
-    for (const m of [out.solid, out.glass, out.snow]) m.at((s * b.width) / 2, 0, 0, (s * Math.PI) / 2);
+    for (const m of [out.solid, out.glass, out.snow, out.fine]) m.at((s * b.width) / 2, 0, 0, (s * Math.PI) / 2);
     const n = Math.floor(b.depth / 3.4);
     for (let i = 0; i < n; i++) {
-      if (rng() < 0.35) continue;
-      const [inner, bright] = litInner(rng, inners, 0.4);
+      if (rng() < 0.18) continue;
+      const [inner, bright] = litInner(rng, inners, 0.34);
       window3d(out, ((i + 0.5) / n - 0.5) * (b.depth - 1), y + 0.9, 0, 1.1, 1.15, front, inner, bright * 0.8, frame);
     }
-    for (const m of [out.solid, out.glass, out.snow]) m.pop();
+    for (const m of [out.solid, out.glass, out.snow, out.fine]) m.pop();
   }
 }
 
@@ -313,7 +344,7 @@ function ryokan(b: Building, out: Parts, tex: TownTextures, rng: Rng): void {
     for (let i = 0; i <= posts; i++) {
       const px = -w / 2 + 0.05 + (i / posts) * (w - 0.1);
       const major = i % 5 === 0;
-      m.box(px, y, z + out1 - 0.04, major ? 0.1 : 0.035, major ? 0.95 : 0.83, major ? 0.1 : 0.035, WOOD_MID);
+      (major ? m : out.fine).box(px, y, z + out1 - 0.04, major ? 0.1 : 0.035, major ? 0.95 : 0.83, major ? 0.1 : 0.035, WOOD_MID);
     }
     for (let i = 0; i <= bays; i += 1) m.box(-w / 2 + 0.2 + i * bw, y, z + out1 - 0.12, 0.11, F - 0.2, 0.11, BEAM);
     for (let i = 0; i < bays; i++) {
@@ -328,14 +359,15 @@ function ryokan(b: Building, out: Parts, tex: TownTextures, rng: Rng): void {
   }
   canopy(out, 0, F0 - 0.05, z, w + 0.4, 0.4, rng, 0);
 
+  backSide(out, b, [0, ...Array.from({ length: b.floors - 1 }, (_, f) => F0 + F * f)], rng, BEAM);
   // 屋根
   const top = gable(out, { w, d, y: H, pitch: 0.5, over: 1.25, side: 0.8, tile: KAWARA, snow: 0.62, seed: b.seed % 97, gableWall: wall });
-  icicles(m, -w / 2 - 0.5, w / 2 + 0.5, H - 1.25 * Math.tan(0.5) + 0.02, z + 1.25, rng, 0.75);
+  icicles(out.fine, -w / 2 - 0.5, w / 2 + 0.5, H - 1.25 * Math.tan(0.5) + 0.02, z + 1.25, rng, 0.75);
   // 正面の千鳥破風
   const gw = Math.min(5.2, w * 0.42);
-  for (const mm of [out.solid, out.snow, out.glass]) mm.at(0, 0, z + 0.2, -Math.PI / 2);
+  for (const mm of [out.solid, out.snow, out.glass, out.fine]) mm.at(0, 0, z + 0.2, -Math.PI / 2);
   gable(out, { w: 2.6, d: gw, y: H + 0.05, pitch: 0.62, over: 0.5, side: 0.35, tile: KAWARA, snow: 0.45, seed: b.seed % 53, gableWall: { color: col(0xd8ccb0), layer: DETAIL.plaster } });
-  for (const mm of [out.solid, out.snow, out.glass]) mm.pop();
+  for (const mm of [out.solid, out.snow, out.glass, out.fine]) mm.pop();
   for (let i = -2; i <= 2; i++) m.box(i * gw * 0.13, H + 0.1, z + 1.52, 0.09, Math.max(0.2, (gw / 2 - Math.abs(i) * gw * 0.13) * 0.68), 0.08, BEAM);
 
   // 袖看板
@@ -361,7 +393,7 @@ function canopy(out: Parts, cx: number, y: number, z: number, w: number, d: numb
   m.quad([x0, y, z], [x0, y - drop, z + d], [x0, y - drop + 0.09, z + d], [x0, y + 0.09, z], BEAM);
   if (t > 0) {
     snowSlab(out.snow, cx, y - drop / 2 + 0.07, z + d / 2 + 0.03, w + 0.06, d + 0.08, t, cx + y, 0.36);
-    icicles(m, x0, x1, y - drop, z + d - 0.03, rng, 0.45);
+    icicles(out.fine, x0, x1, y - drop, z + d - 0.03, rng, 0.45);
   }
 }
 
@@ -399,8 +431,10 @@ function machiya(b: Building, out: Parts, tex: TownTextures, rng: Rng): void {
     window3d(out, ((i + 0.5) / k - 0.5) * (w - 0.6), 3.98, z, (w - 0.6) / k - 0.5, 1.2, rng() < 0.5 ? FRONT.lattice : FRONT.shojiGrid, inner, bright, BEAM);
   }
   sideWindows(out, b, 3.3, rng, [INNER.room, INNER.curtain], FRONT.sash, BEAM);
+  sideWindows(out, b, 0.2, rng, [INNER.room, INNER.curtain], FRONT.lattice, BEAM);
+  backSide(out, b, [0, 3.1], rng, BEAM);
   gable(out, { w, d, y: H, pitch: 0.46, over: 0.95, tile: rng() < 0.5 ? KAWARA : METAL, snow: 0.56, seed: b.seed % 91, gableWall: wall });
-  icicles(m, -w / 2 - 0.3, w / 2 + 0.3, H - 0.95 * Math.tan(0.46) + 0.02, z + 0.95, rng, 0.6);
+  icicles(out.fine, -w / 2 - 0.3, w / 2 + 0.3, H - 0.95 * Math.tan(0.46) + 0.02, z + 0.95, rng, 0.6);
   if (rng() < 0.6) blade(out, -w / 2 + 0.3, 3.5, z + 0.35, 1.5, tex.front.sign(b.name, 'lamp'));
 }
 
@@ -439,7 +473,7 @@ function house(b: Building, out: Parts, rng: Rng): void {
   const top = rng() < 0.55
     ? gable(out, { w, d, y: H, pitch: 0.55, over: 0.6, side: 0.45, tile: roof, snow: 0.52, seed: b.seed % 83, gableWall: wall })
     : turned(out, () => gable(out, { w: d, d: w, y: H, pitch: 0.62, over: 0.5, side: 0.5, tile: roof, snow: 0.5, seed: b.seed % 71, gableWall: wall }));
-  icicles(m, -w / 2, w / 2, H - 0.3, z + 0.55, rng, 0.35);
+  icicles(out.fine, -w / 2, w / 2, H - 0.3, z + 0.55, rng, 0.35);
   if (rng() < 0.7) {
     m.at(w * 0.3, top - 1.5, -d * 0.18);
     m.cylinder(0.13, 0.13, 0, 2.1, 8, METAL);
@@ -457,9 +491,9 @@ function house(b: Building, out: Parts, rng: Rng): void {
 
 /** 90°回して妻側を正面に向ける */
 function turned(out: Parts, build: () => number): number {
-  for (const m of [out.solid, out.snow, out.glass]) m.at(0, 0, 0, Math.PI / 2);
+  for (const m of [out.solid, out.snow, out.glass, out.fine]) m.at(0, 0, 0, Math.PI / 2);
   const top = build();
-  for (const m of [out.solid, out.snow, out.glass]) m.pop();
+  for (const m of [out.solid, out.snow, out.glass, out.fine]) m.pop();
   return top;
 }
 
@@ -497,7 +531,7 @@ function gassho(b: Building, out: Parts, rng: Rng): void {
     const k = ((i + 0.5) / 5 - 0.5) * d;
     m.rod([-0.75, top - 0.25, k], [0.75, top - 0.25, k], 0.06, 5, BEAM);
   }
-  icicles(m, -half, half, H + 0.15, z + 0.72, rng, 0.12);
+  icicles(out.fine, -half, half, H + 0.15, z + 0.72, rng, 0.12);
 }
 
 function bath(b: Building, out: Parts, tex: TownTextures): void {
@@ -524,7 +558,7 @@ function bath(b: Building, out: Parts, tex: TownTextures): void {
   const paper = tex.front.sign('湯', 'chochin');
   for (const s of [-1, 1]) chochin(out, s * (bw + 0.55), 1.55, z + 1.25, 0.32, 0.85, paper, 1.3);
   gable(out, { w, d, y: H, pitch: 0.55, over: 1.2, side: 0.9, tile: KAWARA, snow: 0.62, seed: 9, gableWall: { color: col(0xcabd9f), layer: DETAIL.plaster } });
-  icicles(m, -w / 2, w / 2, H - 0.72, z + 1.2, rng, 0.8);
+  icicles(out.fine, -w / 2, w / 2, H - 0.72, z + 1.2, rng, 0.8);
   // 湯気抜きの越屋根
   const ty = H + (d / 2) * Math.tan(0.55) - 0.6;
   m.box(0, ty, 0, 5, 1.5, 2.2, WOOD_MID);
@@ -557,7 +591,7 @@ function lodge(b: Building, out: Parts, tex: TownTextures, rng: Rng): void {
   out.glass.pane([-3.2, 5.35, z + 0.18], [3.2, 5.35, z + 0.18], [3.2, 6.7, z + 0.18], [-3.2, 6.7, z + 0.18], board, -1, 0.95, WHITE);
   m.box(0, 5.3, z + 0.08, 6.6, 1.45, 0.14, BEAM);
   gable(out, { w, d, y: H, pitch: 0.52, over: 1.1, side: 0.9, tile: METAL, snow: 0.62, seed: 31, gableWall: wall });
-  icicles(m, -w / 2, w / 2, H - 0.62, z + 1.1, rng, 0.6);
+  icicles(out.fine, -w / 2, w / 2, H - 0.62, z + 1.1, rng, 0.6);
   // 立てかけたスキー板
   for (let i = 0; i < 13; i++) {
     const x = -w / 2 + 1 + i * 0.42 + rng() * 0.1;
@@ -594,6 +628,6 @@ function shrine(b: Building, out: Parts): void {
     m.rod([-1.6 + u * 3.2, y(u), z - 0.1], [-1.6 + (u + 0.1) * 3.2, y(u + 0.1), z - 0.1], 0.075 + Math.sin(u * Math.PI) * 0.05, 7, { color: col(0xb79a5b), layer: DETAIL.thatch });
   }
   gable(out, { w: w + 0.4, d: d + 0.4, y: 3.8, pitch: 0.62, over: 1.0, side: 0.8, tile: KAWARA, snow: 0.6, seed: 44, gableWall: wall });
-  icicles(m, -w / 2, w / 2, 3.2, z + 1.15, rng, 0.5);
+  icicles(out.fine, -w / 2, w / 2, 3.2, z + 1.15, rng, 0.5);
 }
 

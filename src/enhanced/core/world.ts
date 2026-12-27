@@ -48,14 +48,21 @@ const LOOP: ControlPoint[] = [
   [172, -9.5, 0.1, 3.7],
   [177, 4, 0.5, 3.3],
   [177, 22, 0.6, 3.5],
-  [174, 46, 3, 3.6],
-  [161, 68, 6.5, 3.6],
-  [137, 80, 10, 3.6],
-  [110, 80, 13.5, 3.6],
-  [85, 84, 17, 3.7],
-  [67, 100, 20, 3.9],
-  [57, 121, 23, 3.8],
-  [38, 136, 26, 4.2],
+  // つづら折り：2 つのヘアピンで登る
+  [171, 42, 2.6, 3.6],
+  [154, 57, 5, 3.6],
+  [128, 60, 7.6, 3.6],
+  [108, 65, 9.8, 4.2],
+  [101, 77, 11.4, 4.6],
+  [111, 89, 13, 4.2],
+  [134, 93, 15.3, 3.6],
+  [153, 99, 17.4, 4.2],
+  [159, 111, 19, 4.6],
+  [148, 122, 20.6, 4.2],
+  [122, 125, 23, 3.6],
+  [96, 119, 25.2, 3.6],
+  [68, 122, 26.4, 3.8],
+  [40, 135, 27, 4.4],
   [12, 140, 27.3, 6.2],
   [-16, 133, 26, 4.2],
   [-42, 118, 23, 3.6],
@@ -176,6 +183,55 @@ export function roadAt(road: Road, s: number): RoadSample {
   };
 }
 
+// ---- かまくら ----
+
+export interface LanternSpot {
+  x: number;
+  y: number;
+  z: number;
+  yaw: number;
+  /** 入口の前。除雪の雪を切り開いておく */
+  gateX: number;
+  gateZ: number;
+}
+
+/** 道路上で (x,z) に最も近い点の道のり */
+export function stationNear(road: Road, x: number, z: number): number {
+  return road.samples.reduce((a, b) => (Math.hypot(b.x - x, b.z - z) < Math.hypot(a.x - x, a.z - z) ? b : a)).s;
+}
+
+function placeLantern(road: Road, s: number, side: 1 | -1): LanternSpot {
+  const p = roadAt(road, s);
+  const at = (off: number, sd: number): { x: number; z: number } => ({ x: p.x + p.tz * off * sd, z: p.z - p.tx * off * sd });
+  let sd: number = side;
+  let c = at(p.w + 2.3, sd);
+  if (Math.abs(c.z - riverZ(c.x)) < RIVER_HALF + 1.2) c = at(p.w + 2.3, (sd = -sd));
+  const g = at(p.w + 0.2, sd);
+  // 来る車のほうへ少し振り向けて、入口が遠くから見えるようにする
+  return { ...c, y: p.h, yaw: Math.atan2(p.x - p.tx * 5 - c.x, p.z - p.tz * 5 - c.z), gateX: g.x - p.tx * 0.9, gateZ: g.z - p.tz * 0.9 };
+}
+
+const LOOP_SPOTS: readonly [x: number, z: number, side: 1 | -1][] = [
+  [-63, -6, -1],
+  [18, -10, -1],
+  [172, 40, 1],
+  [101, 77, -1],
+  [159, 111, 1],
+  [12, 140, 1],
+  [-50, 111, -1],
+  [-128, 87, -1],
+];
+const UPTOWN_SPOTS: readonly [f: number, side: 1 | -1][] = [
+  [0.2, 1],
+  [0.4, -1],
+  [0.64, -1],
+  [0.86, 1],
+];
+export const lanternSpots: readonly LanternSpot[] = [
+  ...LOOP_SPOTS.map(([x, z, side]) => placeLantern(roads[0]!, stationNear(roads[0]!, x, z), side)),
+  ...UPTOWN_SPOTS.map(([f, side]) => placeLantern(roads[1]!, f * roads[1]!.length, side)),
+];
+
 // ---- 最近傍検索（空間グリッド） ----
 
 const CELL = 16;
@@ -287,7 +343,7 @@ export function naturalHeight(x: number, z: number): number {
     // 遠景の山並み。川筋（東西）は谷として開けておく
     const valley = smoothstep(30, 620, Math.abs(z - riverZ(clamp(x, -400, 400))) + Math.max(0, r - 1300) * 0.5);
     const m = ridged2(x / 760 + 3.1, z / 760 + 1.7, 5, 41);
-    h += smoothstep(260, 1500, r) * valley * Math.max(0, m * 540 - 70);
+    h += smoothstep(260, 1500, r) * valley * 1.25 * rise(Math.max(0, m * 540 - 70), 1, 360);
   }
   return h;
 }
@@ -303,10 +359,20 @@ function carveRiver(x: number, z: number, h: number): number {
   return lerp(bed + noise2(x * 0.5, z * 0.5, 3) * 0.35, h, smoothstep(lerp(-0.2, 0.75, town), width, d));
 }
 
+const lookout = roadAt(roads[0]!, LOOKOUT_S);
+
 /** 除雪で寄せられた路肩の雪の高さ */
 export function bankHeight(x: number, z: number, edge: number): number {
   const mountain = smoothstep(26, 60, Math.abs(z - riverZ(x)));
-  const top = lerp(0.42, 1.15, mountain) * (1 + noise2(x / 3.1, z / 3.1, 77) * 0.28 + noise2(x / 1.1, z / 1.1, 78) * 0.1);
+  let cut = 1;
+  for (const l of lanternSpots) {
+    const d = Math.hypot(l.gateX - x, l.gateZ - z);
+    if (d < 3.2) cut = Math.min(cut, smoothstep(1.5, 3.2, d));
+  }
+  // 展望所の谷側は、町が見えるように低く除雪してある
+  const view = z < lookout.z ? smoothstep(34, 22, Math.abs(x - lookout.x)) * smoothstep(20, 10, lookout.z - z) : 0;
+  cut *= 1 - 0.82 * view;
+  const top = cut * lerp(0.42, 1.15, mountain) * (1 + noise2(x / 3.1, z / 3.1, 77) * 0.28 + noise2(x / 1.1, z / 1.1, 78) * 0.1);
   const rise = smoothstep(-0.25, lerp(0.6, 0.95, mountain), edge);
   const fall = 1 - smoothstep(lerp(0.9, 1.5, mountain), lerp(2.2, 5.5, mountain), edge) * lerp(1, 0.72, mountain);
   return top * rise * fall;
@@ -322,6 +388,11 @@ export function terrainHeight(x: number, z: number): number {
     const t = smoothstep(0.8, Math.min(FAR - 2, reach), hit.edge);
     h = lerp(hit.height, natural, t);
     if (hit.edge > -0.4 && hit.edge < 8 && !hit.bridge) h += bankHeight(x, z, hit.edge);
+  }
+  // かまくらの敷地は道と同じ高さに均し、入口が斜面に埋もれないようにする
+  for (const l of lanternSpots) {
+    const d = Math.hypot(l.x - x, l.z - z);
+    if (d < 4.6 && (!hit || hit.edge > -0.4)) h = lerp(l.y - 0.02, h, smoothstep(2.3, 4.6, d));
   }
   return carveRiver(x, z, h);
 }

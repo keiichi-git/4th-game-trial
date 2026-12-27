@@ -25,9 +25,9 @@ export class Autopilot {
     const want = Math.atan2(-(p.z - p.tx * 1.3 - v.z), p.x + p.tz * 1.3 - v.x);
     const error = Math.atan2(Math.sin(want - v.yaw), Math.cos(want - v.yaw));
     const a = roadAt(this.road, at + 8);
-    const b = roadAt(this.road, at + 8 + speed * 1.2);
+    const b = roadAt(this.road, at + 8 + speed * 1.8);
     const turn = Math.abs(Math.atan2(a.tx * b.tz - a.tz * b.tx, a.tx * b.tx + a.tz * b.tz));
-    const limit = Math.min(this.topSpeed, 7 + 5 / (turn + 0.15));
+    const limit = Math.min(this.topSpeed, 3 + 8.5 / (turn + 0.15));
     return {
       steer: Math.max(-1, Math.min(1, error * 2.6)),
       throttle: speed < limit ? 1 : 0,

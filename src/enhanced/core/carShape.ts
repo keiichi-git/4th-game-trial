@@ -68,6 +68,9 @@ export const ellipsoid = (x: number, y: number, z: number, rx: number, ry: numbe
 
 export const AXLE = { front: 0.93, rear: -0.91, y: 0.27, arch: 0.335, track: 0.575 } as const;
 
+/** ヘッドライトの中心 */
+export const LAMP = { x: 1.385, y: 0.625, z: 0.425 } as const;
+
 function cabin(x: number, y: number, z: number): number {
   const side = polygon(x, y, CABIN);
   const h = clamp((y - 0.85) / 0.5, 0, 1);
@@ -87,7 +90,10 @@ export function carDistance(x: number, y: number, zz: number): number {
   d = smin(d, ellipsoid(x - AXLE.front, y - 0.44, z - 0.5, 0.45, 0.3, 0.19), 0.1);
   d = smin(d, ellipsoid(x - AXLE.rear, y - 0.45, z - 0.51, 0.47, 0.31, 0.185), 0.1);
   // ヘッドライトの台座
-  d = smin(d, ellipsoid(x - 1.25, y - 0.62, z - 0.42, 0.17, 0.125, 0.125), 0.07);
+  const eye = Math.hypot(y - LAMP.y, z - LAMP.z);
+  d = smin(d, smax(eye - 0.118, Math.abs(x - LAMP.x + 0.08) - 0.092, 0.03), 0.075);
+  // 灯具の収まる丸い窪み。レンズが車体に埋もれないよう、前を平らにえぐる
+  d = smax(d, -Math.max(eye - 0.101, LAMP.x - x, x - 1.7), 0.012);
   // くり抜き：タイヤハウスと車内
   for (const ax of [AXLE.front, AXLE.rear]) {
     d = smax(d, -Math.max(Math.hypot(x - ax, y - AXLE.y) - AXLE.arch, 0.36 - z), 0.025);

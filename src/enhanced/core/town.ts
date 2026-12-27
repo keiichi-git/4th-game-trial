@@ -1,5 +1,6 @@
 import { clamp, fbm2, makeRng, noise2, smoothstep, type Rng } from './noise';
 import {
+  lanternSpots,
   LOOKOUT_S,
   nearestRoad,
   RIVER_HALF,
@@ -67,7 +68,8 @@ export type PropKind =
   | 'bench'
   | 'sign'
   | 'nobori'
-  | 'pylon';
+  | 'pylon'
+  | 'person';
 export interface Prop {
   kind: PropKind;
   x: number;
@@ -161,7 +163,7 @@ export function buildTown(): Town {
     lamps: [],
     trees: [],
     props: [],
-    lanterns: [],
+    lanterns: lanternSpots.map(({ x, y, z, yaw }) => ({ x, y, z, yaw })),
     footBridges: [],
     guardRails: [],
     poleLines: [],
@@ -170,7 +172,6 @@ export function buildTown(): Town {
   const uptown = roads[1]!;
 
   placeFixed(town);
-  placeLanterns(town, loop, uptown);
   placeRiverside(town, rng);
   placeAlong(town, rng, uptown, 14, uptown.length - 14);
   placeHamlet(town, rng, loop);
@@ -179,6 +180,10 @@ export function buildTown(): Town {
   placeTrees(town, rng);
   return town;
 }
+
+/** 環状路の道のり。つづら折りより手前は起点から、先は終点から数える */
+const before = (m: number): number => m;
+const after = (m: number): number => roads[0]!.length - m;
 
 function add(town: Town, b: Building, gap = 0.5, roadGap = 1.1): boolean {
   if (!footprintClear(b, roadGap)) return false;
@@ -219,35 +224,6 @@ function placeFixed(town: Town): void {
       const t = toWorld({ ...shrine, yaw }, side * 2.2, 5.6);
       town.lamps.push({ x: t.x, z: t.z, y: terrainHeight(t.x, t.z), yaw, kind: 'toro', color: AMBER, power: 1.6 });
     }
-  }
-}
-
-function placeLanterns(town: Town, loop: Road, uptown: Road): void {
-  const spots: [Road, number, 1 | -1][] = [
-    [loop, 0.07, -1],
-    [loop, 0.165, -1],
-    [loop, 0.262, 1],
-    [loop, 0.345, 1],
-    [loop, 0.432, -1],
-    [loop, LOOKOUT_S / loop.length, -1],
-    [loop, 0.585, -1],
-    [loop, 0.683, 1],
-    [loop, 0.77, -1],
-    [loop, 0.905, 1],
-    [uptown, 0.3, 1],
-    [uptown, 0.66, -1],
-  ];
-  for (const [road, f, side] of spots) {
-    const p = roadAt(road, f * road.length);
-    // 川沿いでは手すりの内側（道の端）に、山道では路肩の外に置く
-    const off = p.w + 1.9;
-    let x = p.x + p.tz * off * side;
-    let z = p.z - p.tx * off * side;
-    if (Math.abs(z - riverZ(x)) < RIVER_HALF + 1.2) {
-      x = p.x - p.tz * off * side;
-      z = p.z + p.tx * off * side;
-    }
-    town.lanterns.push({ x, z, y: p.h, yaw: Math.atan2(p.x - p.tx * 5 - x, p.z - p.tz * 5 - z) });
   }
 }
 
@@ -332,7 +308,7 @@ function placeAlong(town: Town, rng: Rng, road: Road, from: number, to: number):
 function placeHamlet(town: Town, rng: Rng, loop: Road): void {
   const lookout = roadAt(loop, LOOKOUT_S);
   for (const side of [1, -1]) {
-    for (let s = loop.length * 0.655; s < loop.length * 0.84; ) {
+    for (let s = after(302); s < after(140); ) {
       const width = 9 + rng() * 2.5;
       const depth = 8.5 + rng() * 1.5;
       const p = roadAt(loop, s + width / 2);
@@ -396,8 +372,8 @@ function placeStreetFurniture(town: Town, rng: Rng, loop: Road, uptown: Road): v
     }
   };
   lampRow(uptown, 20, uptown.length - 16, 27, WARM, 19);
-  lampRow(loop, loop.length * 0.235, loop.length * 0.62, 44, AMBER, 20);
-  lampRow(loop, loop.length * 0.64, loop.length * 0.97, 36, AMBER, 18);
+  lampRow(loop, before(205), after(332), 44, AMBER, 20);
+  lampRow(loop, after(315), after(26), 36, AMBER, 18);
 
   // ナイターの照明とリフト
   for (let z = -122; z > -300; z -= 26) {
@@ -432,6 +408,14 @@ function placeStreetFurniture(town: Town, rng: Rng, loop: Road, uptown: Road): v
       prop('snowman', q.x, q.z, b.yaw + (r() - 0.5), 0.6);
     }
   }
+  // 湯めぐりの客：番傘をさして、川沿いや橋のたもと、広場にたたずむ
+  const spots: [number, number][] = [];
+  for (const x of [-70, -41, -38.8, 9, 30, 65.4, 67, 98]) spots.push([x, riverZ(x) + (x === 9 || x === 30 || x === -70 ? RIVER_HALF + 2.2 : -RIVER_HALF - 1.5)]);
+  for (const [f, sd] of [[0.46, 1], [0.475, 1], [0.55, -1]] as const) {
+    const p = roadAt(uptown, uptown.length * f);
+    spots.push([p.x + p.tz * (p.w + 1.1) * sd, p.z - p.tx * (p.w + 1.1) * sd]);
+  }
+  spots.forEach(([x, z], i) => prop('person', x, z, [0.4, 2.6, -1.2, Math.PI, 0.9, -0.5, 2.2, 3.4][i % 8]!, 0.3));
   const plaza = roadAt(uptown, uptown.length * 0.5);
   for (let i = 0; i < 4; i++) prop('nobori', plaza.x - 12 + i * 4.2, plaza.z - plaza.w - 1.2, 0, 0.3);
   prop('post', 42, riverZ(42) - 10.4 - 3.5 - 0.8, 0, 0.3);
@@ -440,7 +424,7 @@ function placeStreetFurniture(town: Town, rng: Rng, loop: Road, uptown: Road): v
   const look = roadAt(loop, LOOKOUT_S);
   prop('bench', look.x + 5, look.z - look.w - 1.6, Math.PI, 0.8);
   for (let i = 0; i < 6; i++) {
-    const p = roadAt(loop, loop.length * 0.628 + i * 0.95);
+    const p = roadAt(loop, after(325) + i * 0.95);
     prop('jizo', p.x - p.tz * -(p.w + 1.7), p.z + p.tx * -(p.w + 1.7), Math.atan2(-p.tz, p.tx), 0.25);
   }
 
@@ -460,7 +444,7 @@ function placeStreetFurniture(town: Town, rng: Rng, loop: Road, uptown: Road): v
   }
 
   // 山道のスノーポール（矢羽根）とガードレール
-  for (let s = loop.length * 0.215; s < loop.length * 0.965; s += 13) {
+  for (let s = before(188); s < after(31); s += 13) {
     const p = roadAt(loop, s);
     if (p.bridge) continue;
     for (const sd of [1, -1]) {
@@ -474,7 +458,7 @@ function placeStreetFurniture(town: Town, rng: Rng, loop: Road, uptown: Road): v
       if (run.length > 6) town.guardRails.push({ points: run });
       run = [];
     };
-    for (let s = loop.length * 0.23; s < loop.length * 0.95; s += 2) {
+    for (let s = before(201); s < after(44); s += 2) {
       const p = roadAt(loop, s);
       const nx = p.tz * sd;
       const nz = -p.tx * sd;
@@ -507,8 +491,8 @@ function placeStreetFurniture(town: Town, rng: Rng, loop: Road, uptown: Road): v
   town.poleLines.push(line);
 
   // 標識
-  for (const [road, f] of [[loop, 0.245], [loop, 0.47], [loop, 0.63], [uptown, 0.12], [uptown, 0.9]] as const) {
-    const p = roadAt(road, f * road.length);
+  for (const [road, s] of [[loop, before(214)], [loop, after(463)], [loop, after(323)], [uptown, 29], [uptown, 215]] as const) {
+    const p = roadAt(road, s);
     const off = p.w + 1.1;
     prop('sign', p.x + p.tz * off, p.z - p.tx * off, Math.atan2(-p.tx, -p.tz), 0.2);
   }
@@ -521,6 +505,10 @@ function addWindowLight(town: Town, b: Building): void {
   for (let i = 0; i < n; i++) {
     const p = toWorld(b, ((i + 0.5) / n - 0.5) * b.width, b.depth / 2 + 0.9);
     town.lamps.push({ x: p.x, z: p.z, y: b.y - 2.4, yaw: b.yaw, kind: 'window', color: b.style === 'lodge' ? [1, 0.75, 0.45] : WARM, power: power[b.style] });
+  }
+  if (b.style === 'ryokan' || b.style === 'machiya') {
+    const p = toWorld(b, 0, -b.depth / 2 - 0.9);
+    town.lamps.push({ x: p.x, z: p.z, y: b.y - 2.4, yaw: b.yaw, kind: 'window', color: WARM, power: 2 });
   }
   if (b.style === 'gassho' || b.style === 'house') {
     for (const sd of [-1, 1]) {
@@ -565,7 +553,11 @@ function placeTrees(town: Town, rng: Rng): void {
       let p = density * (1 - inTown * 0.93) * (1 - uptown * 0.72);
       // 展望地点から町を見下ろす視界を開けておく
       const ang = Math.atan2(x - look.x, look.z - z);
-      if (z < look.z + 1 && z > 24) p *= smoothstep(0.85, 1.1, Math.abs(ang));
+      if (z < look.z + 1 && z > 24) {
+        // 梢が視線より下に収まる所には、斜面が間延びしないよう林を残す
+        const low = terrainHeight(x, z) + 15 < look.h + 0.5 - (look.z - z) * 0.1 ? 0.75 : 0;
+        p *= Math.max(low, smoothstep(0.85, 1.1, Math.abs(ang)));
+      }
       p *= 1 - slopeMask(x, z);
       // 合掌造りの集落は田んぼの雪原に
       p *= 1 - smoothstep(46, 22, Math.hypot((x + 118) / 1.3, z - 74)) * 0.9;

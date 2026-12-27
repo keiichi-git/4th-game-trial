@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CAR, NO_INPUT, rescue, spawnAt, stepVehicle, type DriveInput, type VehicleState } from '../../src/enhanced/core/vehicle';
-import { nearestRoad, roads } from '../../src/enhanced/core/world';
+import { nearestRoad, roadAt, roads } from '../../src/enhanced/core/world';
 import { Autopilot } from './autopilot';
 
 const gas: DriveInput = { ...NO_INPUT, throttle: 1 };
@@ -70,6 +70,22 @@ describe('vehicle', () => {
     }
   });
 
+  it('ハンドルを切ったまま雪壁に当たっても、アクセル全開なら止まらず沿って進む', () => {
+    for (const [r, road] of roads.entries()) {
+      for (let s = 12; s < road.length - 30; s += 40) {
+        if (nearestRoad(roadAt(road, s).x, roadAt(road, s).z)!.bridge) continue;
+        for (const steer of [1, -1]) {
+          const v = spawnAt(s, r);
+          run(v, gas, 2);
+          run(v, { ...gas, steer }, 2.5);
+          let slowest = Infinity;
+          run(v, { ...gas, steer }, 2, 60, () => (slowest = Math.min(slowest, Math.hypot(v.vf, v.vl))));
+          expect(slowest, `road=${r} s=${s} steer=${steer}`).toBeGreaterThan(1.5);
+        }
+      }
+    }
+  });
+
   it('30fps と 120fps で直線走行 3 秒後の位置がほぼ同じ', () => {
     const a = spawnAt(10);
     const b = spawnAt(10);
@@ -97,7 +113,7 @@ describe('vehicle', () => {
   ])('自動運転で roads[$r] を衝突なく走り切れる', ({ r, start }) => {
     const road = roads[r]!;
     const goal = road.closed ? road.length : road.length - start - 5;
-    const pilot = new Autopilot(road, start, 12);
+    const pilot = new Autopilot(road, start, 10);
     const v = spawnAt(start, r);
     let impact = 0;
     let edge = -Infinity;

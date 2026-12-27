@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { Sound } from './audio';
 import { ChaseCamera } from './camera';
 import { clamp, damp, smoothstep } from './core/noise';
-import { newQuest, updateQuest } from './core/quest';
+import { LIGHT_RADIUS, newQuest, updateQuest } from './core/quest';
 import { buildTown } from './core/town';
 import { CAR, rescue, spawnAt, speedKmh, stepVehicle, type DriveInput, type VehicleState } from './core/vehicle';
 import { riverZ } from './core/world';
@@ -42,7 +42,7 @@ async function boot(): Promise<void> {
   const town = buildTown();
   const world = await buildWorld(
     town,
-    { terrainSegments: mobile ? 32 : 44, nearTrees: mobile ? 26 : 48, anisotropy: Math.min(mobile ? 2 : 8, renderer.capabilities.getMaxAnisotropy()) },
+    { terrainSegments: mobile ? 32 : 44, nearTrees: mobile ? 22 : 48, fineDistance: mobile ? 34 : 70, anisotropy: Math.min(mobile ? 2 : 8, renderer.capabilities.getMaxAnisotropy()) },
     (r) => {
       hud.loading(r);
       return paint();
@@ -80,7 +80,11 @@ async function boot(): Promise<void> {
   const input = new Input(document.querySelector<HTMLElement>('#hud')!);
 
   let vehicle: VehicleState = spawnAt(START);
-  const quest = newQuest(town.lanterns.length);
+  let quest = newQuest(town.lanterns.length);
+  /** 灯りがすべてともってからの秒数（演出中でなければ -1） */
+  let show = -1;
+  let hints = 0;
+  let passing = -1;
   const glow = town.lanterns.map(() => 0);
   let time = 0;
   let fade = 1;
@@ -102,7 +106,13 @@ async function boot(): Promise<void> {
     } else if (a === 'sound') {
       hud.setMuted(sound.toggle());
       save({ muted: sound.muted });
-    }
+    } else if (a === 'again' && quest.finished) {
+      quest = newQuest(town.lanterns.length);
+      vehicle = spawnAt(START);
+      tracks.cut();
+      hud.setQuest(quest);
+      endShow();
+    } else if (a === 'continue' && quest.finished) endShow();
   };
   document.addEventListener('visibilitychange', () => sound.suspend(document.hidden));
 
@@ -126,7 +136,35 @@ async function boot(): Promise<void> {
   const wheel = [new THREE.Vector3(), new THREE.Vector3()];
   const tmp = new THREE.Vector3();
 
-  function step(dt: number, drive: DriveInput): void {
+  function endShow(): void {
+    show = -1;
+    fade = 1;
+    chase.snap();
+    hud.closeFinale();
+  }
+
+  /** 町を見下ろす高台から、灯りと花火をひとつの画に収める */
+  function direct(dt: number): void {
+    const was = show;
+    show += dt;
+    if (was < 1.5 && show >= 1.5) {
+      fade = 1;
+      fireworks.launch(-6, 78, -150, 34);
+    }
+    if (show < 1.5) return;
+    const t = show - 1.5;
+    const wide = clamp(1.5 / camera.aspect, 1, 1.9);
+    const ease = 1 - Math.exp(-t * 0.16);
+    camera.position.set(22 - 30 * ease, 31 + 7 * ease, 108 + 4 * ease);
+    camera.up.set(0, 1, 0);
+    camera.lookAt(-6, 28, -60);
+    camera.fov = 44 * wide;
+    camera.updateProjectionMatrix();
+  }
+
+  function step(dt: number, wanted: DriveInput): void {
+    // 演出の間は車を静かに止めておく
+    const drive = show >= 0 ? { steer: 0, throttle: 0, brake: vehicle.vf > 0.6 ? 0.8 : 0, handbrake: false } : wanted;
     time += dt;
     night.uTime.value = time;
     fade = Math.max(0, fade - dt * 0.9);
@@ -137,24 +175,38 @@ async function boot(): Promise<void> {
       started = true;
       hud.started();
     }
-    if (v.impact > 1.4) {
-      chase.kick(clamp(v.impact * 0.05, 0, 0.4));
+    if (v.impact > 1.6) {
+      chase.kick(clamp(v.impact * 0.06, 0, 0.45));
       sound.thud(v.impact);
+      splash(v.impact);
     }
 
     const lit = updateQuest(quest, town.lanterns, v.x, v.z, speed > 0.5, dt);
     if (lit >= 0) {
       hud.setQuest(quest);
       sound.chime(quest.count);
+      sound.progress = quest.count / quest.lit.length;
       if (quest.finished) {
         hud.finale(quest.time, load().best);
         if (quest.time < (load().best ?? Infinity)) save({ best: quest.time });
-        const c = Math.cos(v.yaw);
-        const s = Math.sin(v.yaw);
-        fireworks.launch(v.x + c * 230, v.y + 58, v.z - s * 230, 26);
+        show = 0;
       } else hud.toast(quest.count === 1 ? '灯りがひとつ、ともりました' : `灯り ${quest.count} / ${quest.lit.length}`, 1800);
     }
     updateLanterns(dt);
+    let charge = 0;
+    quest.charge.forEach((c, i) => {
+      const inside = Math.hypot(town.lanterns[i]!.x - v.x, town.lanterns[i]!.z - v.z) <= LIGHT_RADIUS;
+      if (!quest.lit[i] && inside) charge = Math.max(charge, c);
+      // 灯る前に通り過ぎたときだけ、こつを伝える
+      if (passing === i && !inside) {
+        if (!quest.lit[i] && hints < 3) {
+          hints++;
+          hud.toast('もう少しゆっくり近づくと、灯りが移ります', 2200);
+        }
+        passing = -1;
+      } else if (inside && c > 0.15) passing = i;
+    });
+    hud.setCharge(charge);
 
     car.update(v, { brake: drive.brake > 0 && v.vf > -0.2, reverse: v.vf < -0.3 && drive.brake > 0, steer: v.steer, night: 1 }, dt);
     car.root.updateMatrixWorld(true);
@@ -162,9 +214,11 @@ async function boot(): Promise<void> {
     puffs.update(dt);
     fireworks.update(dt, renderer.domElement.height);
     chase.update(v, camera.aspect, dt);
+    if (show >= 0) direct(dt);
     camera.updateMatrixWorld();
     snowfall.update(camera, renderer.domElement.height, dt);
     world.forest.update(camera.position.x, camera.position.z);
+    world.updateDetail(camera.position.x, camera.position.z);
     updateCarLamps(town.lamps, v.x, v.y, v.z);
     camera.getWorldDirection(tmp);
     updateMirrorLamps(town.lamps, camera.position.x + tmp.x * 26, camera.position.z + tmp.z * 26);
@@ -187,7 +241,7 @@ async function boot(): Promise<void> {
       .map((l, i) => ({ l, i, d: Math.hypot(l.x - vehicle.x, l.z - vehicle.z) }))
       .sort((a, b) => a.d - b.d);
     for (const { i } of near) {
-      const goal = quest.lit[i] ? 1 : 0;
+      const goal = quest.lit[i] ? 1 : quest.charge[i]! * 0.4;
       if (glow[i] === goal) continue;
       glow[i] = Math.abs(goal - glow[i]!) < 0.004 ? goal : glow[i]! + (goal - glow[i]!) * damp(2.4, dt);
       world.setLantern(i, glow[i]!);
@@ -198,7 +252,7 @@ async function boot(): Promise<void> {
       if (!n) continue;
       const flick = 0.95 + 0.05 * Math.sin(time * 9 + n.i) * Math.sin(time * 5.3);
       // 入口の少し前から道を照らす
-      slot.set(n.l.x + Math.sin(n.l.yaw) * 1.5, n.l.y + 0.75, n.l.z + Math.cos(n.l.yaw) * 1.5, glow[n.i]! * 1.7 * flick * smoothstep(95, 70, n.d));
+      slot.set(n.l.x + Math.sin(n.l.yaw) * 2.2, n.l.y + 1.5, n.l.z + Math.cos(n.l.yaw) * 2.2, glow[n.i]! * 2.7 * flick * smoothstep(95, 70, n.d));
     }
   }
 
@@ -214,6 +268,23 @@ async function boot(): Promise<void> {
     moon.position.copy(moon.target.position).addScaledVector(MOON_DIR, 130);
   }
 
+  /** 雪壁に当たった瞬間、割れた雪の塊が飛び散る */
+  function splash(force: number): void {
+    const v = vehicle;
+    const c = Math.cos(v.yaw);
+    const s = Math.sin(v.yaw);
+    const n = Math.round(clamp(force * 6, 12, mobile ? 22 : 40));
+    for (let i = 0; i < n; i++) {
+      const side = (Math.random() - 0.5) * 1.3;
+      const heavy = Math.random() < 0.45;
+      puffs.spawn(v.x + c * 1.35 + s * side, v.y + 0.15 + Math.random() * 0.45, v.z - s * 1.35 + c * side,
+        c * force * 0.35 + (Math.random() - 0.5) * 4.5, 1.2 + Math.random() * (1.4 + force * 0.4), -s * force * 0.35 + (Math.random() - 0.5) * 4.5,
+        heavy
+          ? { life: 0.75 + Math.random() * 0.4, size: 0.06 + Math.random() * 0.09, grow: 0.05, alpha: 0.95, gravity: 9, drag: 0.35 }
+          : { life: 0.9 + Math.random() * 0.9, size: 0.3, grow: 1.5, alpha: 0.42, gravity: 1.2, drag: 2.4 });
+    }
+  }
+
   function emitFromCar(dt: number, drive: DriveInput, speed: number): void {
     const v = vehicle;
     const c = Math.cos(v.yaw);
@@ -227,14 +298,14 @@ async function boot(): Promise<void> {
     const wx = c * v.vf - s * v.vl;
     const wz = -s * v.vf - c * v.vl;
     // 走行風で舞う粉雪、滑ったときの雪煙、路肩に突っ込んだときのしぶき
-    emit += dt * (smoothstep(5, 18, speed) * 16 + v.slip * 46 + v.plow * smoothstep(1, 8, speed) * 70);
+    emit += dt * (smoothstep(5, 18, speed) * 16 + v.slip * 80 + v.plow * smoothstep(1, 8, speed) * 70);
     while (emit > 1) {
       emit--;
       const w = wheel[Math.random() < 0.5 ? 0 : 1]!;
       const burst = Math.max(v.slip, v.plow);
       puffs.spawn(w.x + (Math.random() - 0.5) * 0.25, w.y + 0.08, w.z + (Math.random() - 0.5) * 0.25,
         wx * 0.35 + (Math.random() - 0.5) * (1 + burst * 2.4), 0.5 + Math.random() * (0.7 + burst * 2), wz * 0.35 + (Math.random() - 0.5) * (1 + burst * 2.4),
-        { life: 0.7 + Math.random() * 0.8, size: 0.14, grow: 0.65 + burst * 0.75, alpha: 0.10 + burst * 0.24, gravity: 1.1, drag: 1.9, red: 0.03 });
+        { life: 0.7 + Math.random() * 0.8, size: 0.14, grow: 0.65 + burst * 1.15, alpha: 0.10 + burst * 0.36, gravity: 1.1, drag: 1.9, red: 0.01 });
     }
     // 冷えた空気で白くなる排気
     exhaust += dt * (7 + drive.throttle * 7);
@@ -247,7 +318,11 @@ async function boot(): Promise<void> {
     }
   }
 
+  let frame = 0;
+  renderer.shadowMap.autoUpdate = !mobile;
   const draw = (): void => {
+    // スマホでは影の地図を 1 コマおきに描き直して、処理をほぼ半分にする
+    if (mobile && frame++ % 2 === 0) renderer.shadowMap.needsUpdate = true;
     renderer.info.reset();
     post.render(scene, camera, time, exposure, fade);
   };
@@ -262,7 +337,7 @@ async function boot(): Promise<void> {
     // 画面確認用：時間を自分で進めて 1 枚ずつ描く
     Object.assign(window, {
       __drive: {
-        step, draw, camera, chase, quest, town, renderer, night, THREE, car, scene, fireworks, moon, post,
+        step, draw, camera, forest: world.forest, chase, get quest() { return quest; }, get show() { return show; }, town, renderer, night, THREE, car, scene, fireworks, moon, post,
         get v() { return vehicle; },
         set v(next: VehicleState) { vehicle = next; tracks.cut(); chase.snap(); },
         spawnAt,

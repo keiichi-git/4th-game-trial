@@ -29,25 +29,32 @@
         </div>
       </div>
       <div class="speed"><b>0</b><span>km/h</span></div>
+      <div class="charge" aria-hidden="true"></div>
       <div class="toast" role="status"></div>
       <div class="title">
         <h1>雪灯りドライブ</h1>
-        <p>かまくらに近づくと<wbr />灯りがともります。<br />12 個すべてを<wbr />ともしてください。</p>
+        <p>青い灯籠が目印の<wbr />かまくらへ。<br />そばで<wbr />速度を落とすと、<wbr />灯りがともります。</p>
         <p class="keys"><kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd> または <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> で運転　<kbd>Space</kbd> サイドブレーキ</p>
-        <p class="taps">左のパッドで曲がり、右のボタンで走ります</p>
+        <p class="taps">左側をなぞって曲がり、右のボタンで走ります</p>
       </div>
       <div class="finale" aria-live="polite">
-        <h2>町じゅうに灯りがともりました</h2>
+        <h2>町じゅうに<wbr />灯りがともりました</h2>
         <p><span class="time"></span></p>
         <p class="best"></p>
+        <div class="choices">
+          <button type="button" data-action="again">もう一度はじめから</button>
+          <button type="button" data-action="continue">このまま走る</button>
+        </div>
       </div>
       <div class="pads">
+        <div class="zone" aria-hidden="true"></div>
         <div class="steer" role="slider" aria-label="ハンドル" aria-valuemin="-1" aria-valuemax="1" aria-valuenow="0">
           <svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" /></svg>
           <span class="knob"></span>
           <svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7" /></svg>
         </div>
         <div class="pedals">
+          <button type="button" class="hand" aria-label="サイドブレーキで滑る"><span>滑る</span></button>
           <button type="button" class="brake" aria-label="ブレーキとバック"><span>ブレーキ</span></button>
           <button type="button" class="gas" aria-label="アクセル"><span>アクセル</span></button>
         </div>

@@ -21,7 +21,7 @@ const SNOW: Surface = { color: WHITE };
 export function buildLamp(lamp: Lamp, out: Parts): void {
   const { solid: m, snow, glass } = out;
   if (lamp.kind === 'window' || lamp.kind === 'vending') return;
-  for (const q of [m, snow, glass]) q.at(lamp.x, lamp.y, lamp.z, lamp.yaw);
+  for (const q of [m, snow, glass, out.fine]) q.at(lamp.x, lamp.y, lamp.z, lamp.yaw);
   if (lamp.kind === 'gas') {
     // 六角の灯具を載せた鋳鉄のガス灯
     m.lathe([[0.17, -0.5], [0.17, 0.12], [0.13, 0.18], [0.11, 0.5], [0.07, 0.58], [0.055, 0.7], [0.045, 1.6], [0.062, 1.64], [0.045, 1.7], [0.04, 2.75], [0.08, 2.82], [0.05, 2.9]], 10, IRON);
@@ -89,7 +89,7 @@ export function buildLamp(lamp: Lamp, out: Parts): void {
 export function buildProp(p: Prop, out: Parts, tex: TownTextures): void {
   const { solid: m, snow, glass } = out;
   const rng = makeRng(p.seed + 3);
-  for (const q of [m, snow, glass]) q.at(p.x, p.y, p.z, p.yaw);
+  for (const q of [m, snow, glass, out.fine]) q.at(p.x, p.y, p.z, p.yaw);
   switch (p.kind) {
     case 'vending': {
       const body: Surface = { color: col(rng() < 0.5 ? 0xb8241c : 0xd9dde0), rough: 0.35, snow: 1 };
@@ -129,6 +129,41 @@ export function buildProp(p: Prop, out: Parts, tex: TownTextures): void {
       break;
     }
     case 'parked': buried(out, rng); break;
+    case 'person': {
+      // 丹前に足もとは雪靴、手には番傘
+      const cloth: Surface = { color: col([0x34506e, 0x7a3b34, 0x4c5a44, 0x6b5a7c][p.seed % 4]!), layer: DETAIL.thatch, rough: 0.95, snow: 0.25 };
+      const under: Surface = { color: col([0xb9c4d2, 0xd3c5ac, 0xa7b3b0][p.seed % 3]!), layer: DETAIL.plaster, rough: 0.95, snow: 0 };
+      const skin: Surface = { color: col(0xd3a283), rough: 0.7, snow: 0 };
+      const hair: Surface = { color: col(0x1c1613), rough: 0.6, snow: 0.4 };
+      const tall = 0.94 + rng() * 0.12;
+      m.push(new THREE.Matrix4().makeScale(tall, tall, tall));
+      for (const s of [-1, 1]) {
+        m.at(s * 0.09, 0, 0.03);
+        m.lathe([[0.075, -0.1], [0.08, 0.06], [0.06, 0.2], [0.055, 0.3]], 8, { color: col(0x3a2a20), rough: 0.8, snow: 0.6 }, 1.5);
+        m.pop();
+      }
+      m.lathe([[0.17, 0.16], [0.185, 0.3], [0.17, 0.6]], 14, under, 0.8);
+      m.lathe([[0.215, 0.36], [0.225, 0.42], [0.195, 0.78], [0.18, 0.92], [0.205, 1.12], [0.2, 1.28], [0.13, 1.37], [0.05, 1.4]], 16, cloth, 0.72);
+      m.lathe([[0.187, 0.84], [0.192, 0.88], [0.187, 0.95]], 16, { color: col(0xc9a24a), rough: 0.7, snow: 0 }, 0.76);
+      m.lathe([[0.1, 1.33], [0.115, 1.38], [0.09, 1.43]], 12, { color: col([0xb3402c, 0xe2d6bd, 0x3f6b62][p.seed % 3]!), layer: DETAIL.thatch, rough: 0.95, snow: 0 });
+      m.lathe([[0.05, 1.4], [0.082, 1.46], [0.092, 1.53], [0.08, 1.61], [0.001, 1.65]], 14, skin, 1.08);
+      m.at(0, 0, -0.018);
+      m.lathe([[0.09, 1.5], [0.1, 1.55], [0.092, 1.63], [0.05, 1.68], [0.001, 1.69]], 14, hair, 1.05);
+      m.pop();
+      // 袖と、傘を持つ手
+      m.rod([-0.19, 1.24, 0], [-0.23, 0.92, 0.1], 0.075, 8, cloth, 0.085);
+      m.rod([0.19, 1.24, 0], [0.23, 1.0, 0.17], 0.075, 8, cloth, 0.075);
+      m.rod([0.23, 1.0, 0.17], [0.15, 1.16, 0.27], 0.07, 8, cloth, 0.08);
+      m.rod([0.14, 1.12, 0.26], [0.14, 1.2, 0.27], 0.036, 6, skin);
+      const shade = col([0xa8281c, 0x5a2f6a, 0xc58a2c, 0x2e5a50][(p.seed >> 3) % 4]!);
+      m.rod([0.14, 0.98, 0.26], [0.1, 2.02, 0.1], 0.012, 6, WOOD);
+      m.at(0.1, 1.72, 0.1, 0, -0.06);
+      m.lathe([[0.62, 0], [0.6, 0.02], [0.36, 0.17], [0.1, 0.285], [0.03, 0.31], [0.001, 0.33]], 20, { color: shade, layer: DETAIL.plaster, rough: 0.6, snow: 0.55 });
+      m.lathe([[0.001, 0.27], [0.36, 0.15], [0.61, 0]], 20, { color: shade.clone().multiplyScalar(0.7), rough: 0.8, snow: 0 });
+      m.pop();
+      m.pop();
+      break;
+    }
     case 'pole': {
       m.cylinder(0.16, 0.11, -0.8, 8.8, 9, CONCRETE);
       snow.mound(0, 0.16, 0.05, 0.55, 0.36, 0.48, SNOW, 12, 4);
@@ -309,7 +344,7 @@ function buried(out: Parts, rng: () => number): void {
 
 export function buildFootBridge(b: { x: number; z: number; yaw: number }, out: Parts, tex: TownTextures): void {
   const { solid: m, snow, glass } = out;
-  for (const q of [m, snow, glass]) q.at(b.x, 0, b.z, b.yaw);
+  for (const q of [m, snow, glass, out.fine]) q.at(b.x, 0, b.z, b.yaw);
   const L = RIVER_HALF * 2 + 1.8;
   const n = 14;
   const y = (u: number): number => 0.12 + Math.sin(u * Math.PI) * 0.72;

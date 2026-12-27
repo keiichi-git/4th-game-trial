@@ -1,7 +1,7 @@
 import { clamp, damp } from './core/noise';
 import type { DriveInput } from './core/vehicle';
 
-export type Action = 'camera' | 'reset' | 'sound' | 'pause';
+export type Action = 'camera' | 'reset' | 'sound' | 'again' | 'continue';
 
 const KEYS: Record<string, 'left' | 'right' | 'up' | 'down' | 'hand'> = {
   ArrowLeft: 'left',
@@ -14,13 +14,13 @@ const KEYS: Record<string, 'left' | 'right' | 'up' | 'down' | 'hand'> = {
   KeyS: 'down',
   Space: 'hand',
 };
-const ACTIONS: Record<string, Action> = { KeyC: 'camera', KeyR: 'reset', KeyM: 'sound' };
+const ACTIONS: Record<string, Action> = { KeyC: 'camera', KeyR: 'reset', KeyM: 'sound', Enter: 'again', Escape: 'continue' };
 
 /** キーボードとタッチを、同じ DriveInput にまとめる */
 export class Input {
   private held = new Set<string>();
   private touchSteer = 0;
-  private touch = { gas: false, brake: false };
+  private touch = { gas: false, brake: false, hand: false };
   private smooth = 0;
   readonly drive: DriveInput = { steer: 0, throttle: 0, brake: 0, handbrake: false };
   onAction: (a: Action) => void = () => {};
@@ -49,7 +49,8 @@ export class Input {
     }, { passive: true });
     window.addEventListener('contextmenu', (e) => e.preventDefault());
 
-    this.bindSteer(this.find('.steer'));
+    this.bindSteer(this.find('.zone'), this.find('.steer'));
+    this.bindHold(this.find('.hand'), 'hand');
     this.bindHold(this.find('.gas'), 'gas');
     this.bindHold(this.find('.brake'), 'brake');
     for (const b of root.querySelectorAll<HTMLButtonElement>('[data-action]')) {
@@ -68,43 +69,54 @@ export class Input {
 
   private release(): void {
     this.held.clear();
-    this.touch.gas = this.touch.brake = false;
+    this.touch.gas = this.touch.brake = this.touch.hand = false;
     this.touchSteer = 0;
   }
 
-  /** 左右のパッド：押した位置で切れ角が変わり、指をずらせば連続して調整できる */
-  private bindSteer(el: HTMLElement): void {
-    const knob = el.querySelector<HTMLElement>('.knob')!;
+  /** 画面左側のどこでも、触れた所を中心に左右へなぞって曲がる。パッドは指の位置へついてくる */
+  private bindSteer(zone: HTMLElement, pad: HTMLElement): void {
+    const knob = pad.querySelector<HTMLElement>('.knob')!;
+    const REACH = 58;
     let id: number | null = null;
+    let origin = 0;
     const move = (e: PointerEvent): void => {
-      const r = el.getBoundingClientRect();
-      const x = ((e.clientX - r.left) / r.width) * 2 - 1;
-      const v = clamp(x * 1.35, -1, 1);
-      this.touchSteer = -Math.sign(v) * Math.max(0, (Math.abs(v) - 0.08) / 0.92);
-      knob.style.transform = `translateX(${v * (r.width / 2 - 34)}px)`;
+      const raw = (e.clientX - origin) / REACH;
+      // 大きくなぞったら中心もついてくるので、すぐに切り返せる
+      if (Math.abs(raw) > 1.15) origin = e.clientX - Math.sign(raw) * REACH * 1.15;
+      const v = clamp(raw, -1, 1);
+      this.touchSteer = -Math.sign(v) * Math.max(0, (Math.abs(v) - 0.06) / 0.94);
+      knob.style.transform = `translateX(${v * 50}px)`;
     };
-    el.addEventListener('pointerdown', (e) => {
+    zone.addEventListener('pointerdown', (e) => {
+      if (id !== null) return;
       id = e.pointerId;
-      el.setPointerCapture(id);
-      el.classList.add('on');
+      zone.setPointerCapture(id);
+      const r = pad.getBoundingClientRect();
+      const cx = r.left + r.width / 2;
+      const cy = r.top + r.height / 2;
+      const inside = Math.abs(e.clientX - cx) < r.width / 2 && Math.abs(e.clientY - cy) < r.height / 2;
+      // パッドの矢印を直接押したときは、その向きにすぐ曲がる
+      origin = inside ? cx : e.clientX;
+      if (!inside) pad.style.transform = `translate(${Math.max(e.clientX - cx, 0)}px, ${e.clientY - cy}px)`;
+      pad.classList.add('on');
       move(e);
       e.preventDefault();
     });
-    el.addEventListener('pointermove', (e) => {
+    zone.addEventListener('pointermove', (e) => {
       if (e.pointerId === id) move(e);
     });
     const end = (e: PointerEvent): void => {
       if (e.pointerId !== id) return;
       id = null;
       this.touchSteer = 0;
-      knob.style.transform = '';
-      el.classList.remove('on');
+      knob.style.transform = pad.style.transform = '';
+      pad.classList.remove('on');
     };
-    el.addEventListener('pointerup', end);
-    el.addEventListener('pointercancel', end);
+    zone.addEventListener('pointerup', end);
+    zone.addEventListener('pointercancel', end);
   }
 
-  private bindHold(el: HTMLElement, key: 'gas' | 'brake'): void {
+  private bindHold(el: HTMLElement, key: 'gas' | 'brake' | 'hand'): void {
     el.addEventListener('pointerdown', (e) => {
       el.setPointerCapture(e.pointerId);
       this.touch[key] = true;
@@ -126,7 +138,7 @@ export class Input {
     this.drive.steer = clamp(this.smooth + this.touchSteer, -1, 1);
     this.drive.throttle = this.held.has('up') || this.touch.gas ? 1 : 0;
     this.drive.brake = this.held.has('down') || this.touch.brake ? 1 : 0;
-    this.drive.handbrake = this.held.has('hand');
+    this.drive.handbrake = this.held.has('hand') || this.touch.hand;
     return this.drive;
   }
 }

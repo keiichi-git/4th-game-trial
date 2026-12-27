@@ -46,4 +46,5 @@ Before と After が互いにコード・スタイル・アセットを干渉さ
 - **PC 操作**：キーボード（矢印キーまたは WASD で前後・左右ステアリング、必要ならブレーキ／カメラ切替／リセット等）
 - **スマホ操作**：画面上のタッチ操作（左右・アクセル／ブレーキ等）で親指だけで運転できること。`touch-action: none` / `user-select: none` 必須。
 - **ビルド互換**：`vite.config.ts` で `base: './'` とマルチページ入力（`index.html`, `baseline.html`, `enhanced.html`）を設定する（ステップ 1 時点では `index.html` と `baseline.html` を登録し、ステップ 2 で `enhanced.html` を追加する）。
+- **実装状況**：ステップ 1 完了（`index.html` の仮ランチャーと `baseline.html`）。`enhanced.html` は未作成で、ランチャーの After カードは「準備中」。
 - **戻り導線**：`baseline.html` / `enhanced.html` には、比較ランチャー（`./index.html`）へ戻る控えめなリンクを置く。

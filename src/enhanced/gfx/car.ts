@@ -121,11 +121,11 @@ export class CarModel {
     this.addWheels(solid, chrome);
     this.addContactShade();
 
-    this.headlight = new THREE.SpotLight(0xfff0d2, 640, 70, 0.62, 0.5, 1.75);
+    this.headlight = new THREE.SpotLight(0xfff0d2, 900, 80, 0.62, 0.5, 1.75);
     this.headlight.map = makeBeamTexture();
     // 実際の灯具より少し高く置き、雪面の凹凸に影が出る角度にする
     this.headlight.position.set(1.35, 0.98, 0);
-    this.headlight.target.position.set(12, -0.62, 0);
+    this.headlight.target.position.set(12, 0.22, 0);
     this.headlight.castShadow = shadows;
     this.headlight.shadow.mapSize.set(1024, 1024);
     this.headlight.shadow.camera.near = 0.4;
@@ -516,7 +516,9 @@ function makePaint(env: THREE.Texture): THREE.MeshPhysicalMaterial {
       float dust = max(low * 0.6, rear) * smoothstep(0.30, 0.85, dirt + 0.18);
       float top = smoothstep(0.80, 0.97, on.y) * smoothstep(0.42, 0.66, texture2D(uNoise, vO.xz * 0.9 + 0.2).r + texture2D(uNoise, vO.xz * 3.1).g * 0.2 - 0.05) * step(0.6, vO.y) * 0.85;
       float cover = max(dust, top);
-      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.70, 0.76, 0.85), cover);
+      vec3 grime = mix(vec3(0.17, 0.165, 0.165), vec3(0.42, 0.44, 0.48), smoothstep(0.55, 0.8, dirt));
+      diffuseColor.rgb = mix(diffuseColor.rgb, grime, dust * (1.0 - top));
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.72, 0.78, 0.87), top);
       roughnessFactor = mix(roughnessFactor, 0.95, cover);
       // 車内側と車輪の奥は暗く
       float hollow = gl_FrontFacing ? 0.0 : 1.0;

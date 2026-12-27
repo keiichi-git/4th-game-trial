@@ -54,7 +54,9 @@ export function ridged2(x: number, y: number, octaves: number, seed = 0): number
   let amp = 0.5;
   let prev = 1;
   for (let i = 0; i < octaves; i++) {
-    let n = 1 - Math.abs(noise2(x, y, seed + i * 31));
+    // 尾根の先を少し丸め、針のような峰ができるのを防ぐ
+    const v = noise2(x, y, seed + i * 31);
+    let n = 1.08 - Math.sqrt(v * v + 0.0064);
     n *= n;
     sum += n * amp * prev;
     prev = n;

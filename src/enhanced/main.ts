@@ -151,7 +151,7 @@ async function boot(): Promise<void> {
         if (quest.time < (load().best ?? Infinity)) save({ best: quest.time });
         const c = Math.cos(v.yaw);
         const s = Math.sin(v.yaw);
-        fireworks.launch(v.x + c * 190, v.y + 92, v.z - s * 190, 26);
+        fireworks.launch(v.x + c * 230, v.y + 58, v.z - s * 230, 26);
       } else hud.toast(quest.count === 1 ? '灯りがひとつ、ともりました' : `灯り ${quest.count} / ${quest.lit.length}`, 1800);
     }
     updateLanterns(dt);

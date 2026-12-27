@@ -800,7 +800,7 @@ export function makeBeamTexture(): THREE.CanvasTexture {
         e += 0.62 * Math.exp(-(dx * dx + dy * dy));
         const wx = (u - cx * 1.6) / 0.66;
         const wy = (v + 0.26) / 0.34;
-        e += 0.3 * Math.exp(-(wx * wx + wy * wy));
+        e += 0.1 * Math.exp(-(wx * wx + wy * wy));
       }
       // すれ違い用ライトの明暗境界（左側だけ少し上がる）
       const cut = 0.06 + Math.max(0, -u) * 0.12;

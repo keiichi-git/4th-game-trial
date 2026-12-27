@@ -106,8 +106,8 @@ export interface Town {
   poleLines: { x: number; y: number; z: number; yaw: number }[][];
 }
 
-export const WARM: readonly [number, number, number] = [1, 0.71, 0.41];
-const AMBER: readonly [number, number, number] = [1, 0.69, 0.40];
+export const WARM: readonly [number, number, number] = [1, 0.74, 0.46];
+const AMBER: readonly [number, number, number] = [1, 0.72, 0.44];
 const PALE: readonly [number, number, number] = [0.82, 0.92, 1];
 
 const RYOKAN_NAMES = ['雪灯館', '山月楼', '白銀屋', '藤乃家', '瀧見荘', '古勢館', '松風閣', '朝霧亭', '銀嶺館', '川音'];
@@ -247,7 +247,7 @@ function placeLanterns(town: Town, loop: Road, uptown: Road): void {
       x = p.x - p.tz * off * side;
       z = p.z + p.tx * off * side;
     }
-    town.lanterns.push({ x, z, y: p.h, yaw: Math.atan2(p.x - x, p.z - z) });
+    town.lanterns.push({ x, z, y: p.h, yaw: Math.atan2(p.x - p.tx * 5 - x, p.z - p.tz * 5 - z) });
   }
 }
 
@@ -260,7 +260,7 @@ function placeRiverside(town: Town, rng: Rng): void {
     const cx = x + width / 2;
     const slope = Math.atan2(riverZ(cx + 3) - riverZ(cx - 3), 6);
     const depth = big ? 10 + rng() * 3 : 8 + rng() * 2;
-    const front = riverZ(cx) - 10.4 - 3.5 - 1.7;
+    const front = riverZ(cx) - 10.4 - 3.5 - 2.3;
     const ok = add(town, {
       x: cx + Math.sin(slope) * (depth / 2),
       z: front - (depth / 2) * Math.cos(slope),

@@ -287,7 +287,7 @@ export function naturalHeight(x: number, z: number): number {
     // 遠景の山並み。川筋（東西）は谷として開けておく
     const valley = smoothstep(30, 620, Math.abs(z - riverZ(clamp(x, -400, 400))) + Math.max(0, r - 1300) * 0.5);
     const m = ridged2(x / 760 + 3.1, z / 760 + 1.7, 5, 41);
-    h += smoothstep(260, 1500, r) * valley * Math.max(0, m * 620 - 70);
+    h += smoothstep(260, 1500, r) * valley * Math.max(0, m * 540 - 70);
   }
   return h;
 }
@@ -298,7 +298,7 @@ function carveRiver(x: number, z: number, h: number): number {
   if (d > 30) return h;
   const town = smoothstep(TOWN_X + 14, TOWN_X - 4, Math.abs(x));
   // 護岸の壁より外側で落とし込み、粗い格子の地面が壁から突き出さないようにする
-  const width = lerp(5.4, 1.5, town);
+  const width = lerp(3.8, 1.5, town);
   const bed = WATER_Y - 0.55;
   return lerp(bed + noise2(x * 0.5, z * 0.5, 3) * 0.35, h, smoothstep(lerp(-0.2, 0.75, town), width, d));
 }

@@ -405,8 +405,8 @@ export function buildRoadBridges(out: Parts): void {
     }
     // 橋台：桁の両端を受ける石積み
     for (const end of [run[1]!, run[run.length - 2]!]) {
-      m.at(end.x, end.h - 4.5, end.z, Math.atan2(-end.tz, end.tx));
-      m.box(0, 0, 0, 2.6, 4.45, end.w * 2 + 1.1, STONE);
+      m.at(end.x, end.h - 4.8, end.z, Math.atan2(-end.tz, end.tx));
+      m.box(0, 0, 0, 2.6, 4.45, end.w * 2 + 0.6, STONE);
       m.pop();
     }
     const mid = run[Math.floor(run.length / 2)]!;

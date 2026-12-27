@@ -185,7 +185,7 @@ svg {
 }
 .title p {
   margin: 4px 0;
-  text-wrap: balance;
+  word-break: keep-all;
 }
 kbd {
   display: inline-block;
@@ -347,11 +347,14 @@ kbd {
     width: 96px;
     height: 96px;
   }
+  .top-right {
+    align-items: flex-end;
+  }
   .tools {
-    flex-direction: column;
+    margin-right: -8px;
   }
   .title {
-    top: 27%;
+    top: 28%;
   }
   .toast {
     top: 30%;

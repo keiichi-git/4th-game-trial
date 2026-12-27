@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { lampHead } from '../core/lightmap';
 import { makeRng } from '../core/noise';
-import type { Lamp, Lantern, Prop, Town } from '../core/town';
+import type { Lamp, Prop, Town } from '../core/town';
 import { RIVER_HALF, riverZ, roads, TOWN_X, WATER_Y } from '../core/world';
 import { chochin, snowSlab, type Parts } from './buildings';
 import { Mesher, type Surface, type V3 } from './mesher';
@@ -47,6 +47,7 @@ export function buildLamp(lamp: Lamp, out: Parts): void {
     snow.mound(0, 3.43, 0, 0.26, 0.24, 0.26, SNOW, 10, 4);
   } else if (lamp.kind === 'street') {
     m.cylinder(0.075, 0.05, -0.6, 5.5, 8, GALV);
+    snow.mound(0.05, 0.18, 0, 0.42, 0.3, 0.36, SNOW, 12, 4);
     m.rod([0, 5.45, 0], [0, 5.72, 0.75], 0.032, 6, GALV);
     m.rod([0, 5.72, 0.75], [0, 5.76, 1.1], 0.03, 6, GALV);
     m.at(0, 5.66, 1.35);
@@ -130,6 +131,7 @@ export function buildProp(p: Prop, out: Parts, tex: TownTextures): void {
     case 'parked': buried(out, rng); break;
     case 'pole': {
       m.cylinder(0.16, 0.11, -0.8, 8.8, 9, CONCRETE);
+      snow.mound(0, 0.16, 0.05, 0.55, 0.36, 0.48, SNOW, 12, 4);
       m.box(0, 7.9, 0, 1.7, 0.1, 0.1, GALV);
       m.box(0, 7.2, 0, 1.3, 0.09, 0.09, GALV);
       for (const x of [-0.75, -0.3, 0.3, 0.75]) {
@@ -149,6 +151,7 @@ export function buildProp(p: Prop, out: Parts, tex: TownTextures): void {
       break;
     }
     case 'mirror': {
+      snow.mound(0, -0.08, 0, 0.28, 0.22, 0.26, SNOW, 10, 3);
       m.cylinder(0.045, 0.045, -0.6, 2.9, 8, { color: col(0xd46a16), rough: 0.5, snow: 1 });
       m.at(0, 2.45, 0.09, 0, 0.12);
       m.push(new THREE.Matrix4().makeRotationX(Math.PI / 2));
@@ -236,6 +239,7 @@ export function buildProp(p: Prop, out: Parts, tex: TownTextures): void {
     }
     case 'sign': {
       m.cylinder(0.038, 0.038, -0.6, 2.9, 7, GALV);
+      snow.mound(0, -0.08, 0, 0.26, 0.2, 0.24, SNOW, 10, 3);
       const layer = tex.front.sign(p.seed % 2 ? '雪' : '曲', 'road');
       for (const s of [1, -1]) {
         if (s > 0) glass.pane([-0.42, 2.0, 0.05], [0.42, 2.0, 0.05], [0.42, 2.84, 0.05], [-0.42, 2.84, 0.05], layer, -1, 0.12, WHITE);
@@ -301,46 +305,6 @@ function buried(out: Parts, rng: () => number): void {
     const e = Math.sqrt(1 - (1 - ex) ** 2) * Math.sqrt(1 - (1 - ez) ** 2);
     return [x, top(x) + 0.38 * e, (0.5 - v) * 1.5];
   }, SNOW, us, vs);
-}
-
-/** 入口に灯りのともるかまくら。glow は外側で明るさを変えるため別ジオメトリ */
-export function buildKamakura(l: Lantern, out: Parts, glow: Mesher): void {
-  const { snow, solid } = out;
-  for (const q of [snow, solid, glow]) q.at(l.x, l.y - 0.1, l.z, l.yaw);
-  const R = 1.45;
-  const door = 0.52;
-  // 入口側（+z）に穴のある、つぶれた半球。方位角を扉のぶんだけ空ける
-  const inside = (r: number, flip: boolean) => (u: number, v: number): V3 => {
-    const t = v * Math.PI * 0.5;
-    const y = Math.sin(t) * r * 1.12;
-    const ring = Math.cos(t) * r;
-    const half = y < 1.12 ? Math.asin(Math.min(0.98, (door * Math.sqrt(Math.max(0, 1 - (y / 1.14) ** 4))) / Math.max(ring, door + 0.02))) : 0;
-    const a = half + (flip ? 1 - u : u) * (Math.PI * 2 - half * 2);
-    const lump = 1 + 0.035 * Math.sin(a * 3 + l.x) + 0.02 * Math.sin(a * 7 + t * 5);
-    return [Math.sin(a) * ring * lump, y, Math.cos(a) * ring * lump];
-  };
-  snow.grid(34, 14, inside(R, false), SNOW);
-  glow.grid(26, 10, inside(R - 0.27, true), SNOW);
-  // 入口の厚み
-  const rim = (r: number, k: number): V3 => {
-    const t = (k / 24) * Math.PI;
-    const x = Math.cos(t) * door;
-    const y = Math.sin(t) ** 0.7 * 1.12;
-    const z = Math.sqrt(Math.max(0.05, r * r - x * x - (y / 1.12) ** 2));
-    return [x, y, z];
-  };
-  snow.grid(24, 3, (u, v) => {
-    const a = rim(R * 1.0, u * 24);
-    const b = rim(R - 0.3, u * 24);
-    const bulge = Math.sin(v * Math.PI) * 0.03;
-    return [a[0] + (b[0] - a[0]) * v, a[1] + (b[1] - a[1]) * v + bulge, a[2] + (b[2] - a[2]) * v + 0.02];
-  }, SNOW);
-  // 中の台と灯明
-  solid.box(0, 0.05, -0.25, 0.62, 0.32, 0.42, WOOD);
-  solid.at(0, 0.37, -0.2);
-  solid.lathe([[0.075, 0], [0.085, 0.02], [0.085, 0.2], [0.06, 0.21]], 10, { color: col(0xe9d6b4), rough: 0.4 });
-  solid.pop();
-  for (const q of [snow, solid, glow]) q.pop();
 }
 
 export function buildFootBridge(b: { x: number; z: number; yaw: number }, out: Parts, tex: TownTextures): void {
@@ -439,6 +403,12 @@ export function buildRoadBridges(out: Parts): void {
         snow.mound(c[0], c[1] + 1.33, c[2], 0.28, 0.26, 0.28, SNOW, 10, 4);
       }
     }
+    // 橋台：桁の両端を受ける石積み
+    for (const end of [run[1]!, run[run.length - 2]!]) {
+      m.at(end.x, end.h - 4.5, end.z, Math.atan2(-end.tz, end.tx));
+      m.box(0, 0, 0, 2.6, 4.45, end.w * 2 + 1.1, STONE);
+      m.pop();
+    }
     const mid = run[Math.floor(run.length / 2)]!;
     m.at(mid.x, WATER_Y - 1, mid.z, Math.atan2(-mid.tz, mid.tx));
     m.box(0, 0, 0, 0.7, mid.h - 0.7 - WATER_Y + 1, mid.w * 1.7, STONE);
@@ -457,8 +427,8 @@ export function buildQuay(out: Parts): void {
       const [a, b] = s < 0 ? [x, x + step] : [x + step, x];
       m.quad(at(a, 0.0, WATER_Y - 1), at(b, 0.0, WATER_Y - 1), at(b, 0.2, 0.12), at(a, 0.2, 0.12), STONE, step, 3.9);
       m.quad(at(a, 0.16, 0.12), at(b, 0.16, 0.12), at(b, 0.16, 0.3), at(a, 0.16, 0.3), CONCRETE);
-      m.quad(at(a, 0.16, 0.3), at(b, 0.16, 0.3), at(b, 0.75, 0.3), at(a, 0.75, 0.3), CONCRETE);
-      m.quad(at(b, 0.75, -0.3), at(a, 0.75, -0.3), at(a, 0.75, 0.3), at(b, 0.75, 0.3), CONCRETE);
+      m.quad(at(a, 0.16, 0.3), at(b, 0.16, 0.3), at(b, 1.7, 0.3), at(a, 1.7, 0.3), CONCRETE);
+      m.quad(at(b, 1.7, -0.5), at(a, 1.7, -0.5), at(a, 1.7, 0.3), at(b, 1.7, 0.3), CONCRETE);
       // 橋のたもとは手すりを開ける
       if (gaps.some((g) => Math.abs(g - x - step / 2) < 1.6)) continue;
       m.rod(at(x, 0.45, 1.05), at(x + step, 0.45, 1.05), 0.04, 6, IRON);
@@ -470,11 +440,13 @@ export function buildQuay(out: Parts): void {
     }
     // 笠石に積もって川へせり出す雪
     const n = Math.round((TOWN_X * 2 + 4) / 1.2);
-    snow.grid(7, n, (u, v) => {
+    snow.grid(12, n, (u, v) => {
       const x = (s < 0 ? 1 - v : v) * (TOWN_X * 2 + 4) - TOWN_X - 2;
       const w = (u - 0.5) * 2;
       const puff = 0.8 + 0.3 * Math.sin(x * 0.9) * Math.sin(x * 0.37 + 1);
-      return [x, 0.29 + 0.24 * puff * Math.sqrt(Math.max(0, 1 - w * w)), riverZ(x) + s * (RIVER_HALF + 0.42 + w * 0.42)];
+      // 川側は丸くせり出し、道側はなだらかに地面へつながる
+      const round = Math.sqrt(Math.max(0, 1 - Math.max(0, -w * 2.4 - 1.4) ** 2)) * (1 - 0.75 * Math.max(0, w) ** 2);
+      return [x, 0.27 + 0.22 * puff * round - 0.32 * Math.max(0, w - 0.55), riverZ(x) + s * (RIVER_HALF + 0.98 + w * 1.05)];
     }, SNOW);
   }
 }

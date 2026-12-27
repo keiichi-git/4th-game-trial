@@ -172,6 +172,19 @@ function window3d(out: Parts, cx: number, y: number, z: number, w: number, h: nu
   m.box(x1 + t / 2, y, z + p / 2, t, h, p, frame);
 }
 
+/** 側面の柱・胴差・腰板 */
+function sideTimber(out: Parts, w: number, d: number, H: number, first: number, floor: number): void {
+  const m = out.solid;
+  const n = Math.max(3, Math.round(d / 1.9));
+  for (const s of [-1, 1]) {
+    const x = (s * w) / 2 + s * 0.03;
+    m.box(x, 0.1, 0, 0.09, 1.15, d, WOOD_DARK);
+    m.box(x + s * 0.02, 1.25, 0, 0.12, 0.09, d + 0.05, BEAM);
+    for (let i = 0; i <= n; i++) m.box(x, 0.1, (i / n - 0.5) * (d - 0.14), 0.13, H - 0.1, 0.13, BEAM);
+    for (let y = first; y < H - 0.3; y += floor) m.box(x + s * 0.01, y - 0.2, 0, 0.15, 0.2, d + 0.05, BEAM);
+  }
+}
+
 function litInner(rng: Rng, warm: readonly number[], dark = 0.2): [number, number] {
   if (rng() < dark) return [INNER.dark, 1];
   return [warm[Math.floor(rng() * warm.length)]!, 0.75 + rng() * 0.65];
@@ -244,6 +257,8 @@ function ryokan(b: Building, out: Parts, tex: TownTextures, rng: Rng): void {
   // 通し柱と胴差
   for (let i = 0; i <= bays; i++) m.box(-w / 2 + 0.2 + i * bw, 0.1, z + 0.03, 0.17, H - 0.1, 0.16, BEAM);
   for (let f = 0; f < b.floors; f++) m.box(0, (f ? F0 + F * (f - 1) : F0) - 0.2, z + 0.05, w + 0.1, 0.24, 0.2, BEAM);
+
+  sideTimber(out, w, d, H, F0, F);
 
   // 1 階：玄関と格子窓
   const door = Math.floor(bays / 2) - (bays % 2 === 0 ? 1 : 0);
@@ -359,6 +374,7 @@ function machiya(b: Building, out: Parts, tex: TownTextures, rng: Rng): void {
   m.box(0, -1.6, 0, w + 0.2, 1.7, d + 0.2, STONE);
   m.box(0, 0.1, 0, w, H - 0.1, d, wall);
   for (const s of [-1, 1]) m.box((s * w) / 2 - s * 0.09, 0.1, z + 0.02, 0.2, H - 0.1, 0.16, BEAM);
+  sideTimber(out, w, d, H, 3.1, 2.6);
   // 店先
   const n = Math.max(3, Math.round(w / 1.9));
   const bw = (w - 0.6) / n;

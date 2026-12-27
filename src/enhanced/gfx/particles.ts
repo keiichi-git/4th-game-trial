@@ -73,10 +73,10 @@ export class Snowfall {
           float s = max(size, minSize);
           // 見かけの速度の向きに伸ばす
           vec3 vel = (viewMatrix * vec4(uVelocity * vec3(1.0, 0.7 + w * 0.6, 1.0), 0.0)).xyz;
-          vec2 streak = (vel.xy + mv.xy / max(dist, 0.5) * vel.z) * 0.013;
+          vec2 streak = (vel.xy + mv.xy / max(dist, 0.5) * vel.z) * 0.0055;
           float len = length(streak);
           vec2 axis = len > 1e-4 ? streak / len : vec2(0.0, 1.0);
-          len = min(len, 0.45);
+          len = min(len, 0.16);
           vec2 q = position.xy;
           mv.xy += axis * q.y * (s + len) + vec2(-axis.y, axis.x) * q.x * s;
           vQ = q;
@@ -140,7 +140,7 @@ const puffTexture = { value: null as THREE.Texture | null };
 /** 湯けむり・煙突の煙。発生源ごとに粒を循環させる */
 export function buildSteam(vents: readonly { x: number; y: number; z: number; size: number }[]): THREE.Mesh {
   puffTexture.value ??= makePuffTexture();
-  const per = 16;
+  const per = 26;
   const g = quads(vents.length * per);
   const origin = new Float32Array(vents.length * per * 4);
   const seed = new Float32Array(vents.length * per * 2);

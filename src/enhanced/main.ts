@@ -9,7 +9,7 @@ import { riverZ } from './core/world';
 import { CarModel } from './gfx/car';
 import { beamUniforms, buildBeams, Fireworks, PuffPool, Snowfall } from './gfx/particles';
 import { Post } from './gfx/post';
-import { LANTERN_SLOTS, MOON_COLOR, MOON_DIR, night, updateCarLamps } from './gfx/shading';
+import { LANTERN_SLOTS, MOON_COLOR, MOON_DIR, night, updateCarLamps, updateMirrorLamps } from './gfx/shading';
 import { makeEnvironment } from './gfx/sky';
 import { Tracks } from './gfx/tracks';
 import { buildWorld } from './gfx/world';
@@ -51,7 +51,7 @@ async function boot(): Promise<void> {
   const { scene } = world;
 
   // 月明かり
-  const moon = new THREE.DirectionalLight(MOON_COLOR, 0.62);
+  const moon = new THREE.DirectionalLight(MOON_COLOR, 0.95);
   moon.castShadow = true;
   const span = mobile ? 34 : 46;
   moon.shadow.mapSize.setScalar(mobile ? 1024 : 2048);
@@ -166,6 +166,8 @@ async function boot(): Promise<void> {
     snowfall.update(camera, renderer.domElement.height, dt);
     world.forest.update(camera.position.x, camera.position.z);
     updateCarLamps(town.lamps, v.x, v.y, v.z);
+    camera.getWorldDirection(tmp);
+    updateMirrorLamps(town.lamps, camera.position.x + tmp.x * 26, camera.position.z + tmp.z * 26);
     placeMoon(v);
 
     beamUniforms.uBeamPos.value.copy(car.headlight.getWorldPosition(tmp));
@@ -173,7 +175,7 @@ async function boot(): Promise<void> {
 
     // 目の慣れ：明るい通りでは少し絞り、山道では少し開く
     const here = night.uCarLamps.value.reduce((a, l) => a + l.w, 0);
-    exposure += ((here > 0.25 ? 1.02 : 1.28) - exposure) * damp(0.8, dt);
+    exposure += ((here > 0.25 ? 0.86 : 1.25) - exposure) * damp(0.8, dt);
 
     hud.setSpeed(speedKmh(v));
     hud.drawMap(v.x, v.z, v.yaw, town.lanterns, quest.lit, time);

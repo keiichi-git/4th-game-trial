@@ -1,3 +1,4 @@
+import { meshField, type FieldMesh } from './surfaceNets';
 import { clamp, smoothstep } from './noise';
 
 /**
@@ -53,13 +54,13 @@ function polygon(px: number, py: number, pts: readonly P2[]): number {
   return Math.sqrt(d) * (inside ? -1 : 1);
 }
 
-const smin = (a: number, b: number, k: number): number => {
+export const smin = (a: number, b: number, k: number): number => {
   const h = Math.max(k - Math.abs(a - b), 0) / k;
   return Math.min(a, b) - h * h * k * 0.25;
 };
-const smax = (a: number, b: number, k: number): number => -smin(-a, -b, k);
+export const smax = (a: number, b: number, k: number): number => -smin(-a, -b, k);
 
-const ellipsoid = (x: number, y: number, z: number, rx: number, ry: number, rz: number): number => {
+export const ellipsoid = (x: number, y: number, z: number, rx: number, ry: number, rz: number): number => {
   const k0 = Math.hypot(x / rx, y / ry, z / rz);
   const k1 = Math.hypot(x / (rx * rx), y / (ry * ry), z / (rz * rz));
   return k1 < 1e-6 ? -Math.min(rx, ry, rz) : (k0 * (k0 - 1)) / k1;
@@ -95,133 +96,4 @@ export function carDistance(x: number, y: number, zz: number): number {
   return smax(d, -inner, 0.02);
 }
 
-export interface CarMesh {
-  position: Float32Array;
-  normal: Float32Array;
-  index: Uint32Array;
-}
-
-/** Surface Nets 法。左右対称なので右半分だけ作って鏡写しにする */
-export function meshCar(cell = 0.024): CarMesh {
-  const x0 = -1.58;
-  const y0 = 0.14;
-  const z0 = -cell * 1.5;
-  const nx = Math.ceil(3.14 / cell);
-  const ny = Math.ceil(1.32 / cell);
-  const nz = Math.ceil(0.76 / cell);
-  const at = (i: number, j: number, k: number): number => (k * ny + j) * nx + i;
-  const field = new Float32Array(nx * ny * nz).fill(1);
-  // 粗い格子で表面から遠い塊を飛ばす
-  const B = 4;
-  for (let k = 0; k < nz; k += B) {
-    for (let j = 0; j < ny; j += B) {
-      for (let i = 0; i < nx; i += B) {
-        const c = carDistance(x0 + (i + 1.5) * cell, y0 + (j + 1.5) * cell, z0 + (k + 1.5) * cell);
-        const far = Math.abs(c) > cell * B * 1.35;
-        for (let kk = k; kk < Math.min(nz, k + B); kk++) {
-          for (let jj = j; jj < Math.min(ny, j + B); jj++) {
-            for (let ii = i; ii < Math.min(nx, i + B); ii++) {
-              field[at(ii, jj, kk)] = far ? c : carDistance(x0 + ii * cell, y0 + jj * cell, z0 + kk * cell);
-            }
-          }
-        }
-      }
-    }
-  }
-  const id = new Int32Array(nx * ny * nz).fill(-1);
-  const verts: number[] = [];
-  for (let k = 0; k < nz - 1; k++) {
-    for (let j = 0; j < ny - 1; j++) {
-      for (let i = 0; i < nx - 1; i++) {
-        let sx = 0;
-        let sy = 0;
-        let sz = 0;
-        let n = 0;
-        const edge = (a: number, b: number, ax: number, ay: number, az: number, axis: number): void => {
-          const fa = field[a]!;
-          const fb = field[b]!;
-          if (fa < 0 === fb < 0) return;
-          const t = fa / (fa - fb);
-          sx += ax + (axis === 0 ? t : 0);
-          sy += ay + (axis === 1 ? t : 0);
-          sz += az + (axis === 2 ? t : 0);
-          n++;
-        };
-        for (let u = 0; u < 2; u++) {
-          for (let v = 0; v < 2; v++) {
-            edge(at(i, j + u, k + v), at(i + 1, j + u, k + v), 0, u, v, 0);
-            edge(at(i + u, j, k + v), at(i + u, j + 1, k + v), u, 0, v, 1);
-            edge(at(i + u, j + v, k), at(i + u, j + v, k + 1), u, v, 0, 2);
-          }
-        }
-        if (!n) continue;
-        id[at(i, j, k)] = verts.length / 3;
-        verts.push(x0 + (i + sx / n) * cell, y0 + (j + sy / n) * cell, z0 + (k + sz / n) * cell);
-      }
-    }
-  }
-  const tris: number[] = [];
-  const quad = (a: number, b: number, c: number, d: number, flip: boolean): void => {
-    if (a < 0 || b < 0 || c < 0 || d < 0) return;
-    if (flip) tris.push(a, c, b, a, d, c);
-    else tris.push(a, b, c, a, c, d);
-  };
-  for (let k = 1; k < nz - 1; k++) {
-    for (let j = 1; j < ny - 1; j++) {
-      for (let i = 1; i < nx - 1; i++) {
-        const f = field[at(i, j, k)]! < 0;
-        if (f !== field[at(i + 1, j, k)]! < 0) quad(id[at(i, j - 1, k - 1)]!, id[at(i, j, k - 1)]!, id[at(i, j, k)]!, id[at(i, j - 1, k)]!, !f);
-        if (f !== field[at(i, j + 1, k)]! < 0) quad(id[at(i - 1, j, k - 1)]!, id[at(i - 1, j, k)]!, id[at(i, j, k)]!, id[at(i, j, k - 1)]!, !f);
-        if (f !== field[at(i, j, k + 1)]! < 0) quad(id[at(i - 1, j - 1, k)]!, id[at(i, j - 1, k)]!, id[at(i, j, k)]!, id[at(i - 1, j, k)]!, !f);
-      }
-    }
-  }
-  const count = verts.length / 3;
-  const normals = new Float32Array(verts.length);
-  const e = 0.004;
-  const gradient = (x: number, y: number, z: number): [number, number, number] => {
-    const gx = carDistance(x + e, y, z) - carDistance(x - e, y, z);
-    const gy = carDistance(x, y + e, z) - carDistance(x, y - e, z);
-    const gz = carDistance(x, y, z + e) - carDistance(x, y, z - e);
-    const l = Math.hypot(gx, gy, gz) || 1;
-    return [gx / l, gy / l, gz / l];
-  };
-  for (let i = 0; i < count; i++) {
-    let x = verts[i * 3]!;
-    let y = verts[i * 3 + 1]!;
-    let z = verts[i * 3 + 2]!;
-    let g = gradient(x, y, z);
-    for (let pass = 0; pass < 2; pass++) {
-      const d = clamp(carDistance(x, y, z), -cell * 0.5, cell * 0.5);
-      x -= g[0] * d;
-      y -= g[1] * d;
-      z -= g[2] * d;
-      g = gradient(x, y, z);
-    }
-    verts[i * 3] = x;
-    verts[i * 3 + 1] = y;
-    verts[i * 3 + 2] = z;
-    normals.set(g, i * 3);
-  }
-  const position = new Float32Array(count * 6);
-  const normal = new Float32Array(count * 6);
-  for (let i = 0; i < count; i++) {
-    for (let a = 0; a < 3; a++) {
-      const m = a === 2 ? -1 : 1;
-      position[i * 3 + a] = verts[i * 3 + a]!;
-      normal[i * 3 + a] = normals[i * 3 + a]!;
-      position[(count + i) * 3 + a] = verts[i * 3 + a]! * m;
-      normal[(count + i) * 3 + a] = normals[i * 3 + a]! * m;
-    }
-  }
-  const index = new Uint32Array(tris.length * 2);
-  for (let i = 0; i < tris.length; i += 3) {
-    index[i] = tris[i]!;
-    index[i + 1] = tris[i + 1]!;
-    index[i + 2] = tris[i + 2]!;
-    index[tris.length + i] = tris[i]! + count;
-    index[tris.length + i + 1] = tris[i + 2]! + count;
-    index[tris.length + i + 2] = tris[i + 1]! + count;
-  }
-  return { position, normal, index };
-}
+export const meshCar = (): FieldMesh => meshField(carDistance, { x0: -1.58, y0: 0.14, sizeX: 3.14, sizeY: 1.32, halfZ: 0.76, cell: 0.024 });

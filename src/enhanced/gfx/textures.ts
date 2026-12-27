@@ -197,12 +197,14 @@ function buildDetail(anisotropy: number): THREE.DataArrayTexture {
   // metal：金属サイディング
   L.add((g, s, rng) => {
     fill(g, s, 196);
-    for (let i = 0; i < 16; i++) {
-      const y = (i / 16) * s;
-      g.fillStyle = rgba(80, 82, 86, 0.6);
-      g.fillRect(0, y, s, 3);
-      g.fillStyle = rgba(250, 250, 250, 0.3);
-      g.fillRect(0, y + 3, s, 3);
+    for (let i = 0; i < 12; i++) {
+      const y = (i / 12) * s;
+      const grd = g.createLinearGradient(0, y, 0, y + s / 12);
+      grd.addColorStop(0, rgba(110, 112, 116, 0.75));
+      grd.addColorStop(0.12, rgba(214, 214, 214, 0.55));
+      grd.addColorStop(1, rgba(188, 188, 190, 0.2));
+      g.fillStyle = grd;
+      g.fillRect(0, y, s, s / 12);
     }
     speckle(g, s, rng, 300, 40, 18, 0.07);
   });
@@ -282,39 +284,60 @@ function buildInner(): THREE.DataArrayTexture {
   });
   // room：天井灯と家具
   L.add((g, s) => {
-    g.fillStyle = '#a8662c';
+    g.fillStyle = '#b8742f';
     g.fillRect(0, 0, s, s);
-    glow(g, s, s * 0.5, s * 0.16, s * 0.8, 'rgba(255,232,180,1)', 'rgba(140,80,34,0.4)');
-    g.fillStyle = '#5b3014';
-    g.fillRect(0, s * 0.8, s, s * 0.2);
-    g.fillRect(s * 0.08, s * 0.42, s * 0.2, s * 0.42);
-    g.fillStyle = '#7c4a20';
-    g.fillRect(s * 0.62, s * 0.3, s * 0.26, s * 0.2);
-    g.fillStyle = '#fff3d2';
+    glow(g, s, s * 0.5, s * 0.12, s * 0.95, 'rgba(255,234,186,1)', 'rgba(150,86,36,0.5)');
+    // 奥の壁の掛け軸・棚・低い机。輪郭はぼかして奥行きを出す
+    blurred(g, 2.5, () => {
+      g.fillStyle = 'rgba(96,52,22,0.75)';
+      g.fillRect(0, s * 0.8, s, s * 0.2);
+      g.fillStyle = 'rgba(112,64,28,0.65)';
+      g.fillRect(s * 0.06, s * 0.5, s * 0.2, s * 0.32);
+      g.fillRect(s * 0.4, s * 0.72, s * 0.34, s * 0.05);
+      g.fillStyle = 'rgba(244,226,188,0.7)';
+      g.fillRect(s * 0.8, s * 0.26, s * 0.09, s * 0.34);
+      g.fillStyle = 'rgba(70,40,24,0.7)';
+      g.beginPath();
+      g.arc(s * 0.62, s * 0.6, 13, 0, 7);
+      g.ellipse(s * 0.62, s * 0.74, 24, 26, 0, 0, 7);
+      g.fill();
+    });
+    g.fillStyle = '#fff6dc';
     g.beginPath();
-    g.ellipse(s * 0.5, s * 0.14, 30, 11, 0, 0, 7);
+    g.ellipse(s * 0.5, s * 0.1, 34, 10, 0, 0, 7);
     g.fill();
   });
-  // shop：棚と品物
-  L.add((g, s, rng) => {
-    g.fillStyle = '#b87434';
+  // 品物の並ぶ棚。色は抑えめにし、店の明かりに沈ませる
+  const shelves = (g: Ctx, s: number, rng: Rng, rows: number, hues: readonly number[]): void => {
+    g.fillStyle = '#a5662c';
     g.fillRect(0, 0, s, s);
-    glow(g, s, s * 0.5, 0, s, 'rgba(255,236,190,1)', 'rgba(150,84,34,0.35)');
-    for (let j = 0; j < 4; j++) {
-      const y = s * (0.34 + j * 0.17);
-      let x = 6;
-      while (x < s - 10) {
-        const w = 8 + rng() * 14;
-        const h = 14 + rng() * 16;
-        const hue = [12, 28, 42, 95, 205, 350][Math.floor(rng() * 6)]!;
-        g.fillStyle = `hsl(${hue} ${35 + rng() * 40}% ${32 + rng() * 38}%)`;
-        g.fillRect(x, y - h, w, h);
-        x += w + 2 + rng() * 5;
+    glow(g, s, s * 0.5, s * 0.02, s * 1.05, 'rgba(255,238,200,1)', 'rgba(138,76,32,0.4)');
+    for (let j = 0; j < rows; j++) {
+      const y = s * (0.36 + (j * 0.6) / rows);
+      const h = (s * 0.42) / rows;
+      let x = 3;
+      while (x < s - 6) {
+        const w = 5 + rng() * 9;
+        const n = 1 + Math.floor(rng() * 4);
+        const hue = hues[Math.floor(rng() * hues.length)]!;
+        const light = 34 + rng() * 30;
+        for (let k = 0; k < n && x < s - 6; k++) {
+          const hh = h * (0.62 + rng() * 0.12);
+          g.fillStyle = `hsl(${hue} ${18 + rng() * 26}% ${light}%)`;
+          g.fillRect(x, y - hh, w - 1, hh);
+          g.fillStyle = 'rgba(255,244,214,0.5)';
+          g.fillRect(x + 1, y - hh * 0.62, w - 3, hh * 0.2);
+          x += w;
+        }
+        x += 2 + rng() * 5;
       }
-      g.fillStyle = '#4a2812';
-      g.fillRect(0, y, s, 5);
+      g.fillStyle = 'rgba(66,34,14,0.95)';
+      g.fillRect(0, y, s, 4);
+      g.fillStyle = 'rgba(30,14,6,0.25)';
+      g.fillRect(0, y + 4, s, 5);
     }
-  });
+  };
+  L.add((g, s, rng) => shelves(g, s, rng, 4, [14, 28, 36, 44, 200, 96]));
   // curtain
   L.add((g, s, rng) => {
     g.fillStyle = '#e0a863';
@@ -355,20 +378,8 @@ function buildInner(): THREE.DataArrayTexture {
     g.fillRect(0, 0, s, s);
     glow(g, s, s * 0.3, s * 0.65, s * 0.7, 'rgba(180,215,255,1)', 'rgba(30,44,70,0.4)');
   });
-  // goods：土産物の吊るし
-  L.add((g, s, rng) => {
-    g.fillStyle = '#c98a48';
-    g.fillRect(0, 0, s, s);
-    glow(g, s, s * 0.5, s * 0.1, s, 'rgba(255,240,205,1)', 'rgba(170,96,40,0.3)');
-    for (let i = 0; i < 26; i++) {
-      const x = rng() * s;
-      const y = s * (0.2 + rng() * 0.5);
-      g.fillStyle = `hsl(${[8, 40, 200, 340, 130][i % 5]} 55% 45%)`;
-      g.fillRect(x, y, 10 + rng() * 10, 22 + rng() * 24);
-    }
-    g.fillStyle = '#5b3216';
-    g.fillRect(0, s * 0.78, s, s * 0.22);
-  });
+  // goods：土産物
+  L.add((g, s, rng) => shelves(g, s, rng, 3, [8, 20, 38, 42, 350, 150]));
   return L.build(false, 2);
 }
 
@@ -726,43 +737,45 @@ export function makeFrondTexture(): THREE.CanvasTexture {
   const [c, g] = canvas(256, 512);
   const rng = makeRng(99);
   const cx = 128;
-  const needle = (x: number, y: number, len: number, a: number, color: string, w: number): void => {
-    g.strokeStyle = color;
-    g.lineWidth = w;
-    line(g, x, y, x + Math.sin(a) * len, y - Math.cos(a) * len);
-  };
-  // 側枝を根元から先へ
-  for (let pass = 0; pass < 2; pass++) {
-    for (let i = 0; i < 30; i++) {
-      const t = i / 30;
-      const y = 505 - t * 470;
-      const reach = (t < 0.18 ? 40 + t * 380 : 118) * (1 - Math.max(0, t - 0.25) * 1.18) + 6;
-      for (const side of [-1, 1]) {
-        const a = side * (0.95 - t * 0.35 + (rng() - 0.5) * 0.25);
-        const steps = Math.ceil(reach / 5);
-        for (let k = 0; k < steps; k++) {
-          const px = cx + Math.sin(a) * k * 5;
-          const py = y - Math.cos(a) * k * 5 + (k * k) * 0.05;
-          const shade = 0.55 + rng() * 0.6;
-          if (pass === 0) {
-            for (const s2 of [-1, 1]) needle(px, py, 11 + rng() * 8, a + s2 * (0.6 + rng() * 0.35), rgba(26 * shade, 48 * shade, 36 * shade), 3.2);
-          } else if (rng() < 0.8 - k / steps * 0.25) {
-            // 雪は枝の芯に沿ってこんもり
-            const v = 214 + rng() * 40;
-            g.fillStyle = rgba(v * 0.95, v * 0.98, v, 0.93);
-            g.beginPath();
-            g.ellipse(px, py, 5 + rng() * 5.5, 4 + rng() * 4, a, 0, 7);
-            g.fill();
-          }
-        }
+  interface Twig { x: number; y: number; a: number; t: number }
+  const twigs: Twig[] = [];
+  // 側枝：間隔・角度・長さをばらつかせ、少し先へ反らせる
+  for (let y = 500; y > 40; y -= 9 + rng() * 9) {
+    const t = 1 - y / 512;
+    for (const side of [-1, 1]) {
+      const reach = Math.min(116, 40 + t * 420) * (1 - Math.max(0, t - 0.22) * 1.12) * (0.62 + rng() * 0.45);
+      let a = side * (1.0 - t * 0.4 + (rng() - 0.5) * 0.4);
+      let x = cx;
+      let yy = y;
+      for (let d = 0; d < reach; d += 4) {
+        x += Math.sin(a) * 4;
+        yy -= Math.cos(a) * 4;
+        a -= side * 0.012;
+        twigs.push({ x, y: yy, a, t: d / reach });
       }
     }
   }
-  g.fillStyle = rgba(236, 242, 250);
-  for (let i = 0; i < 70; i++) {
-    const t = i / 70;
+  for (let y = 508; y > 12; y -= 4) twigs.push({ x: cx + Math.sin(y * 0.05) * 3, y, a: 0, t: 0.1 });
+  for (const w of twigs) {
+    for (let k = 0; k < 4; k++) {
+      const shade = 0.5 + rng() * 0.75;
+      g.strokeStyle = rgba(24 * shade, 46 * shade, 36 * shade);
+      g.lineWidth = 1.6 + rng() * 1.6;
+      const a = w.a + (k % 2 ? 1 : -1) * (0.35 + rng() * 0.75);
+      const len = 8 + rng() * 11;
+      line(g, w.x, w.y, w.x + Math.sin(a) * len, w.y - Math.cos(a) * len);
+    }
+  }
+  // 雪：枝の芯に沿った不定形の塊。ところどころ抜けて葉が見える
+  const patch = Array.from({ length: 40 }, () => rng());
+  for (const w of twigs) {
+    const n = patch[(Math.floor(w.x / 34) * 7 + Math.floor(w.y / 38) * 3) % 40]!;
+    if (n < 0.2 || rng() < 0.12 + w.t * 0.42) continue;
+    const v = 206 + rng() * 48;
+    const r = (7.5 - w.t * 3.5) * (0.7 + rng() * 0.75);
+    g.fillStyle = rgba(v * 0.94, v * 0.975, v);
     g.beginPath();
-    g.ellipse(cx + (rng() - 0.5) * 7, 505 - t * 470, 10 * (1 - t * 0.7), 9, 0, 0, 7);
+    g.ellipse(w.x + (rng() - 0.5) * 5, w.y + (rng() - 0.5) * 5, r, r * (0.65 + rng() * 0.4), w.a, 0, 7);
     g.fill();
   }
   const tex = new THREE.CanvasTexture(c);
@@ -815,14 +828,15 @@ export function makePuffTexture(): THREE.CanvasTexture {
   for (let q = 0; q < 4; q++) {
     const ox = (q % 2) * n;
     const oy = Math.floor(q / 2) * n;
-    for (let i = 0; i < 46; i++) {
+    for (let i = 0; i < 70; i++) {
       const a = rng() * 7;
-      const d = rng() ** 0.7 * n * 0.25;
+      const d = rng() ** 0.6 * n * 0.27;
       const x = ox + n / 2 + Math.cos(a) * d;
       const y = oy + n / 2 + Math.sin(a) * d;
-      const r = n * (0.08 + rng() * 0.14);
+      const r = Math.min(n * (0.12 + rng() * 0.16), n / 2 - d - 1);
       const grd = g.createRadialGradient(x, y, 0, x, y, r);
-      grd.addColorStop(0, 'rgba(255,255,255,0.17)');
+      grd.addColorStop(0, 'rgba(255,255,255,0.075)');
+      grd.addColorStop(0.5, 'rgba(255,255,255,0.032)');
       grd.addColorStop(1, 'rgba(255,255,255,0)');
       g.fillStyle = grd;
       g.fillRect(x - r, y - r, r * 2, r * 2);

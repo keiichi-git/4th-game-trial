@@ -138,7 +138,7 @@ function buildRoad(id: Road['id'], points: readonly ControlPoint[], closed: bool
       tx: 0,
       tz: 0,
       s: target,
-      bridge: Math.abs(z - riverZ(x)) < RIVER_HALF + 3.6,
+      bridge: Math.abs(z - riverZ(x)) < RIVER_HALF + 5.6,
     });
   }
   for (let i = 0; i < samples.length; i++) {
@@ -153,6 +153,9 @@ function buildRoad(id: Road['id'], points: readonly ControlPoint[], closed: bool
 }
 
 export const roads: readonly Road[] = [buildRoad('loop', LOOP, true), buildRoad('uptown', UPTOWN, false)];
+
+/** 町を見下ろす展望所の位置（環状路で最も南の点） */
+export const LOOKOUT_S = roads[0]!.samples.reduce((a, b) => (b.z > a.z ? b : a)).s;
 
 export function roadAt(road: Road, s: number): RoadSample {
   const u = road.closed ? ((s % road.length) + road.length) % road.length : clamp(s, 0, road.length);
@@ -271,18 +274,20 @@ export function nearestRoad(x: number, z: number): RoadHit | null {
 export function naturalHeight(x: number, z: number): number {
   const south = Math.max(0, z - 30);
   const north = Math.max(0, -z - 62);
-  let h = south * 0.215 + Math.max(0, z - 150) * 0.3;
-  h += north * 0.075 + Math.max(0, -z - 112) * 0.4;
+  // 斜面は一定の高さで頭打ちにし、その先は遠景の山並みに任せる（空が塞がらないように）
+  const rise = (d: number, slope: number, cap: number): number => cap * (1 - Math.exp((-d * slope) / cap));
+  let h = rise(south, 0.23, 90) + rise(Math.max(0, z - 150), 0.24, 26);
+  h += rise(north, 0.075, 22) + rise(Math.max(0, -z - 112), 0.44, 92);
   const r = Math.hypot(x, z);
-  h += Math.max(0, Math.abs(x) - 205) * 0.2 * smoothstep(14, 70, Math.abs(z - riverZ(x)));
+  h += rise(Math.max(0, Math.abs(x) - 205), 0.2, 26) * smoothstep(14, 70, Math.abs(z - riverZ(x)));
   const rough = smoothstep(18, 70, Math.abs(z - riverZ(x)));
   h += fbm2(x / 46, z / 46, 4, 5) * 7 * rough;
   h += fbm2(x / 9, z / 9, 2, 9) * 0.35;
   if (r > 230) {
     // 遠景の山並み。川筋（東西）は谷として開けておく
-    const valley = smoothstep(40, 520, Math.abs(z - riverZ(clamp(x, -400, 400))) + Math.max(0, r - 900) * 0.45);
-    const m = ridged2(x / 620 + 3.1, z / 620 + 1.7, 6, 41);
-    h += smoothstep(230, 1100, r) * valley * (m * 620 + 60);
+    const valley = smoothstep(30, 620, Math.abs(z - riverZ(clamp(x, -400, 400))) + Math.max(0, r - 1300) * 0.5);
+    const m = ridged2(x / 760 + 3.1, z / 760 + 1.7, 5, 41);
+    h += smoothstep(260, 1500, r) * valley * Math.max(0, m * 620 - 70);
   }
   return h;
 }
@@ -292,9 +297,10 @@ function carveRiver(x: number, z: number, h: number): number {
   const d = Math.abs(z - riverZ(x)) - RIVER_HALF;
   if (d > 30) return h;
   const town = smoothstep(TOWN_X + 14, TOWN_X - 4, Math.abs(x));
-  const width = lerp(9, 0.7, town);
+  // 護岸の壁より外側で落とし込み、粗い格子の地面が壁から突き出さないようにする
+  const width = lerp(5.4, 1.5, town);
   const bed = WATER_Y - 0.55;
-  return lerp(bed + noise2(x * 0.5, z * 0.5, 3) * 0.35, h, smoothstep(-0.2, width, d));
+  return lerp(bed + noise2(x * 0.5, z * 0.5, 3) * 0.35, h, smoothstep(lerp(-0.2, 0.75, town), width, d));
 }
 
 /** 除雪で寄せられた路肩の雪の高さ */

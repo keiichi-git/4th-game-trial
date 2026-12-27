@@ -1,11 +1,12 @@
 import * as THREE from 'three';
 import { bakeLightmap } from '../core/lightmap';
-import type { Lantern, Town } from '../core/town';
+import type { Town } from '../core/town';
 import { buildBuilding, GlassMesher, type Parts } from './buildings';
 import { Mesher } from './mesher';
 import { buildHalos, buildSteam } from './particles';
-import { buildFootBridge, buildGuardRails, buildKamakura, buildLamp, buildProp, buildQuay, buildRoadBridges, buildWires, haloSpots } from './props';
-import { initNight, makeSnowMaterial, night, NIGHT_GLSL } from './shading';
+import { buildFootBridge, buildGuardRails, buildLamp, buildProp, buildQuay, buildRoadBridges, buildWires, haloSpots } from './props';
+import { initNight, makeSnowMaterial } from './shading';
+import { buildKamakura } from './kamakura';
 import { buildSky } from './sky';
 import { buildMountains, buildRiver, buildTerrain } from './terrain';
 import { makeTownTextures, type TownTextures } from './textures';
@@ -68,7 +69,6 @@ export async function buildWorld(town: Town, options: WorldOptions, progress: (r
   buildWires(town, wide);
   await progress(0.8);
 
-  const glows = town.lanterns.map((l) => buildGlow(l, block(l.x, l.z)));
   const front = textures.front.build(options.anisotropy);
   const glass = makeGlassMaterial(front, textures.inner);
   for (const part of [...blocks.values(), wide]) {
@@ -81,7 +81,8 @@ export async function buildWorld(town: Town, options: WorldOptions, progress: (r
       scene.add(mesh);
     }
   }
-  for (const g of glows) scene.add(g);
+  const kamakura = buildKamakura(town.lanterns, solid);
+  scene.add(kamakura.group);
   const forest = new Forest(town.trees, solid, options.nearTrees);
   scene.add(forest.group, buildSteam(vents), buildHalos(haloSpots(town)));
   await progress(0.95);
@@ -93,33 +94,6 @@ export async function buildWorld(town: Town, options: WorldOptions, progress: (r
     solid,
     snow,
     front,
-    setLantern(i, level) {
-      (glows[i]!.material as THREE.ShaderMaterial).uniforms.uLevel!.value = level;
-    },
+    setLantern: kamakura.setLevel,
   };
-}
-
-function buildGlow(l: Lantern, out: Parts): THREE.Mesh {
-  const m = new Mesher();
-  buildKamakura(l, out, m);
-  const material = new THREE.ShaderMaterial({
-    uniforms: { ...night, uLevel: { value: 0 }, uFlame: { value: new THREE.Vector3(l.x, l.y + 0.55, l.z) } },
-    side: THREE.DoubleSide,
-    vertexShader: 'varying vec3 vP; void main() { vP = position; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.0); }',
-    fragmentShader: /* glsl */ `
-      varying vec3 vP;
-      uniform float uLevel;
-      uniform vec3 uFlame;
-      ${NIGHT_GLSL}
-      void main() {
-        float d = length(vP - uFlame);
-        float flick = 0.93 + 0.07 * sin(uTime * 9.0 + uFlame.x) * sin(uTime * 5.3);
-        float pulse = 0.10 + 0.05 * sin(uTime * 2.2 + uFlame.z);
-        float e = mix(pulse, 2.3 * flick, uLevel) / (0.35 + d * d * 0.9);
-        vec3 warm = mix(vec3(1.0, 0.40, 0.11), vec3(1.0, 0.66, 0.30), exp(-d * 1.1));
-        float grain = 0.86 + 0.28 * texture2D(uNoise, vP.xz * 0.8 + vP.y).g;
-        gl_FragColor = vec4(applyFog((warm * e + vec3(0.012, 0.018, 0.032)) * grain, vP), 1.0);
-      }`,
-  });
-  return new THREE.Mesh(m.build(), material);
 }

@@ -31,12 +31,12 @@ function cedar(seed: number, detail: Detail): { leaves: THREE.BufferGeometry; tr
     // 下枝ほど間隔を広く、梢は密に
     const y = 1.5 + (H - 1.9) * t ** 0.92;
     const f = (y - 1.5) / (H - 1.5);
-    const crown = Math.min(1, (f + 0.05) * 7) * (1 - f) ** 0.72;
+    const crown = Math.min(1, (f + 0.05) * 7) * (1 - f) ** 0.8;
     const len = (2.75 * crown + 0.42) * (0.78 + rng() * 0.44);
     const a = i * 2.39996 + rng() * 0.5;
     const rise = 0.34 - (1 - f) * 0.42 + (rng() - 0.5) * 0.16;
     const sag = 0.17 + (1 - f) * 0.12 + rng() * 0.08;
-    const half = (0.33 * len + 0.16) * widen;
+    const half = (0.27 * len + 0.17) * widen;
     const dx = Math.cos(a);
     const dz = Math.sin(a);
     const base = position.length / 3;
@@ -113,7 +113,7 @@ function bareTree(seed: number, depth: number): THREE.BufferGeometry {
 
 export class Forest {
   readonly group = new THREE.Group();
-  private cells: { x: number; z: number; near: THREE.Object3D; far: THREE.Object3D }[] = [];
+  private cells: { x: number; z: number; near: THREE.Object3D; far: THREE.Object3D; distant: THREE.Object3D }[] = [];
 
   constructor(trees: readonly Tree[], solid: THREE.Material, private nearDistance: number) {
     const leaf = patchNight(
@@ -130,8 +130,9 @@ export class Forest {
           moonShade = mix(0.55, 1.0, white);`,
       },
     );
-    const near = [11, 23, 37].map((s) => cedar(s, { branches: 86, segments: 3, widen: 1 }));
-    const far = [11, 23, 37].map((s) => cedar(s, { branches: 27, segments: 2, widen: 1.75 }));
+    const near = [11, 23, 37].map((s) => cedar(s, { branches: 128, segments: 3, widen: 1 }));
+    const far = [11, 23, 37].map((s) => cedar(s, { branches: 46, segments: 2, widen: 1.6 }));
+    const distant = [11, 23, 37].map((s) => cedar(s, { branches: 24, segments: 1, widen: 2.3 }).leaves);
     const nearTrunk = near.map((n) => n.trunk.build());
     const farTrunk = far.map((n) => n.trunk.build());
     const bareNear = [5, 6].map((s) => bareTree(s, 3));
@@ -152,16 +153,18 @@ export class Forest {
       const bares = list.filter((t) => t.bare);
       const nearGroup = new THREE.Group();
       const farGroup = new THREE.Group();
+      const distantGroup = new THREE.Group();
       if (cedars.length) {
         nearGroup.add(instances(near[v]!.leaves, leaf, cedars, true), instances(nearTrunk[v]!, solid, cedars, true));
         farGroup.add(instances(far[v]!.leaves, leaf, cedars, false), instances(farTrunk[v]!, solid, cedars, false));
+        distantGroup.add(instances(distant[v]!, leaf, cedars, false));
       }
       if (bares.length) {
         nearGroup.add(instances(bareNear[v % 2]!, solid, bares, true));
         farGroup.add(instances(bareFar[v % 2]!, solid, bares, false));
       }
-      this.group.add(nearGroup, farGroup);
-      this.cells.push({ x: (cx + 0.5) * CELL, z: (cz + 0.5) * CELL, near: nearGroup, far: farGroup });
+      this.group.add(nearGroup, farGroup, distantGroup);
+      this.cells.push({ x: (cx + 0.5) * CELL, z: (cz + 0.5) * CELL, near: nearGroup, far: farGroup, distant: distantGroup });
     }
   }
 
@@ -171,7 +174,9 @@ export class Forest {
       // 行き来でぱたつかないよう、切り替え距離に幅を持たせる
       const near = d < this.nearDistance + (c.near.visible ? 6 : 0);
       c.near.visible = near;
-      c.far.visible = !near;
+      const middle = d < 125 + (c.far.visible ? 8 : 0);
+      c.far.visible = !near && middle;
+      c.distant.visible = !near && !middle;
     }
   }
 }

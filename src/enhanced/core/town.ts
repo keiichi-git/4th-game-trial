@@ -1,5 +1,6 @@
 import { clamp, fbm2, makeRng, noise2, smoothstep, type Rng } from './noise';
 import {
+  LOOKOUT_S,
   nearestRoad,
   RIVER_HALF,
   riverZ,
@@ -105,8 +106,8 @@ export interface Town {
   poleLines: { x: number; y: number; z: number; yaw: number }[][];
 }
 
-export const WARM: readonly [number, number, number] = [1, 0.56, 0.22];
-const AMBER: readonly [number, number, number] = [1, 0.46, 0.14];
+export const WARM: readonly [number, number, number] = [1, 0.71, 0.41];
+const AMBER: readonly [number, number, number] = [1, 0.69, 0.40];
 const PALE: readonly [number, number, number] = [0.82, 0.92, 1];
 
 const RYOKAN_NAMES = ['雪灯館', '山月楼', '白銀屋', '藤乃家', '瀧見荘', '古勢館', '松風閣', '朝霧亭', '銀嶺館', '川音'];
@@ -228,7 +229,7 @@ function placeLanterns(town: Town, loop: Road, uptown: Road): void {
     [loop, 0.262, 1],
     [loop, 0.345, 1],
     [loop, 0.432, -1],
-    [loop, 0.512, 1],
+    [loop, LOOKOUT_S / loop.length, -1],
     [loop, 0.585, -1],
     [loop, 0.683, 1],
     [loop, 0.77, -1],
@@ -329,6 +330,7 @@ function placeAlong(town: Town, rng: Rng, road: Road, from: number, to: number):
 
 /** 山道の西側、合掌造りの集落 */
 function placeHamlet(town: Town, rng: Rng, loop: Road): void {
+  const lookout = roadAt(loop, LOOKOUT_S);
   for (const side of [1, -1]) {
     for (let s = loop.length * 0.655; s < loop.length * 0.84; ) {
       const width = 9 + rng() * 2.5;
@@ -338,7 +340,7 @@ function placeHamlet(town: Town, rng: Rng, loop: Road): void {
       const x = p.x + p.tz * off * side;
       const z = p.z - p.tx * off * side;
       const y = terrainHeight(x, z);
-      const ok = Math.abs(y - p.h) < 3.6 && add(town, {
+      const ok = Math.abs(y - p.h) < 3.6 && Math.hypot(x - lookout.x, z - lookout.z) > 46 && add(town, {
         x,
         z,
         y: Math.max(y, p.h - 1) + 0.1,
@@ -435,7 +437,7 @@ function placeStreetFurniture(town: Town, rng: Rng, loop: Road, uptown: Road): v
   prop('post', 42, riverZ(42) - 10.4 - 3.5 - 0.8, 0, 0.3);
   prop('post', -8, plaza.z + plaza.w + 1.4, Math.PI, 0.3);
   prop('bench', plaza.x - 6, plaza.z + plaza.w + 1.3, Math.PI, 0.9);
-  const look = roadAt(loop, loop.length * 0.512);
+  const look = roadAt(loop, LOOKOUT_S);
   prop('bench', look.x + 5, look.z - look.w - 1.6, Math.PI, 0.8);
   for (let i = 0; i < 6; i++) {
     const p = roadAt(loop, loop.length * 0.628 + i * 0.95);
@@ -542,7 +544,7 @@ function placeTrees(town: Town, rng: Rng): void {
     }
   }
   const lamps = town.lamps.filter((l) => l.kind === 'gas' || l.kind === 'street' || l.kind === 'toro');
-  const look = roadAt(roads[0]!, roads[0]!.length * 0.512);
+  const look = roadAt(roads[0]!, LOOKOUT_S);
   for (let gz = -WORLD_HALF + 4; gz < WORLD_HALF - 4; gz += step) {
     for (let gx = -WORLD_HALF + 4; gx < WORLD_HALF - 4; gx += step) {
       const x = gx + (rng() - 0.5) * step * 0.9;
@@ -563,7 +565,7 @@ function placeTrees(town: Town, rng: Rng): void {
       let p = density * (1 - inTown * 0.93) * (1 - uptown * 0.72);
       // 展望地点から町を見下ろす視界を開けておく
       const ang = Math.atan2(x - look.x, look.z - z);
-      if (z < look.z - 2 && z > 24) p *= smoothstep(0.62, 0.9, Math.abs(ang));
+      if (z < look.z + 1 && z > 24) p *= smoothstep(0.85, 1.1, Math.abs(ang));
       p *= 1 - slopeMask(x, z);
       // 合掌造りの集落は田んぼの雪原に
       p *= 1 - smoothstep(46, 22, Math.hypot((x + 118) / 1.3, z - 74)) * 0.9;

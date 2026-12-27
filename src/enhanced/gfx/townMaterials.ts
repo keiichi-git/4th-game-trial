@@ -81,8 +81,12 @@ export function makeGlassMaterial(front: THREE.DataArrayTexture, inner: THREE.Da
           float depth = floor(vWin.y + 0.5) < 2.5 ? 0.03 : 0.75;
           float into = max(0.18, -dot(d, n));
           vec2 shift = vec2(dot(d, t), d.y) / into * depth / vec2(max(vWin.w, 0.5), 1.7);
-          vec2 iuv = clamp(vUv * 0.94 + 0.03 + shift, 0.01, 0.99);
-          vec3 room = texture(uInner, vec3(iuv, floor(vWin.y + 0.5))).rgb;
+          shift = clamp(shift, vec2(-0.9, -0.6), vec2(0.9, 0.6));
+          vec2 iuv = vUv * 0.94 + 0.03 + shift;
+          // 斜めから見ると部屋の横の壁が見えるように、端で折り返して少し暗くする
+          vec2 past = max(max(-iuv, iuv - 1.0), 0.0);
+          iuv = clamp(1.0 - abs(1.0 - abs(iuv)), 0.01, 0.99);
+          vec3 room = texture(uInner, vec3(iuv, floor(vWin.y + 0.5))).rgb * exp(-(past.x + past.y) * 1.1);
           room *= room * 1.15 + 0.35;
           col = room * vWin.z * 1.75;
           // 隅に凍りついた霜

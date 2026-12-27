@@ -110,6 +110,7 @@ export function rescue(v: VehicleState): VehicleState {
 const STEP = 1 / 120;
 
 export function stepVehicle(v: VehicleState, input: DriveInput, dt: number): void {
+  if (dt <= 0) return;
   const steps = Math.max(1, Math.ceil(dt / STEP - 1e-6));
   v.impact = 0;
   for (let i = 0; i < steps; i++) substep(v, input, dt / steps);
@@ -124,7 +125,7 @@ function lateral(alpha: number, grip: number): number {
 function substep(v: VehicleState, input: DriveInput, dt: number): void {
   const speed = Math.abs(v.vf);
   // 高速ほど切れ角を減らす。戻しは切りより速い
-  const limit = lerp(0.6, 0.13, smoothstep(2, 20, speed));
+  const limit = lerp(0.6, 0.11, smoothstep(2, 18, speed) ** 0.7);
   const target = clamp(input.steer, -1, 1) * limit;
   v.steer += (target - v.steer) * damp(Math.abs(target) < Math.abs(v.steer) ? 11 : 6.5, dt);
 
@@ -162,7 +163,7 @@ function substep(v: VehicleState, input: DriveInput, dt: number): void {
   const vf = Math.max(1.2, speed);
   const alphaF = Math.atan2(v.vl + v.yawRate * CAR.front, vf) - v.steer * Math.sign(v.vf || 1);
   const alphaR = Math.atan2(v.vl - v.yawRate * CAR.rear, vf);
-  const rearGrip = CAR.grip * (input.handbrake ? 0.42 : 1.04 - 0.1 * input.throttle * smoothstep(6, 14, speed));
+  const rearGrip = CAR.grip * (input.handbrake ? 0.42 : 1.2 - 0.1 * input.throttle * smoothstep(6, 14, speed));
   const load = (CAR.mass * G) / 2;
   const fF = lateral(alphaF, CAR.grip) * load;
   const fR = lateral(alphaR, rearGrip) * load;

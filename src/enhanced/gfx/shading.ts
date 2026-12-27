@@ -13,6 +13,8 @@ import { terrainHeight, WORLD_HALF } from '../core/world';
 
 export const LANTERN_SLOTS = 3;
 export const CAR_LAMPS = 6;
+/** 濡れた路面と川に映る灯りの数 */
+export const MIRROR_LAMPS = 14;
 export const MOON_DIR = new THREE.Vector3(0.93, 0.35, 0.11).normalize();
 export const MOON_COLOR = new THREE.Color(0.5, 0.68, 1);
 
@@ -27,6 +29,8 @@ export interface NightUniforms {
   uMoonDir: THREE.IUniform<THREE.Vector3>;
   uCarLamps: THREE.IUniform<THREE.Vector4[]>;
   uCarLampColors: THREE.IUniform<THREE.Vector3[]>;
+  uMirror: THREE.IUniform<THREE.Vector4[]>;
+  uMirrorColors: THREE.IUniform<THREE.Vector3[]>;
 }
 
 export const night: NightUniforms = {
@@ -39,6 +43,8 @@ export const night: NightUniforms = {
   uMoonDir: { value: MOON_DIR },
   uCarLamps: { value: Array.from({ length: CAR_LAMPS }, () => new THREE.Vector4()) },
   uCarLampColors: { value: Array.from({ length: CAR_LAMPS }, () => new THREE.Vector3()) },
+  uMirror: { value: Array.from({ length: MIRROR_LAMPS }, () => new THREE.Vector4()) },
+  uMirrorColors: { value: Array.from({ length: MIRROR_LAMPS }, () => new THREE.Vector3()) },
 };
 
 export function initNight(map: Lightmap): void {
@@ -131,6 +137,8 @@ uniform float uTime;
 uniform vec3 uFlash;
 uniform vec4 uLanterns[${LANTERN_SLOTS}];
 uniform vec3 uMoonDir;
+uniform vec4 uMirror[${MIRROR_LAMPS}];
+uniform vec3 uMirrorColors[${MIRROR_LAMPS}];
 const vec3 LANTERN_COLOR = vec3(1.0, 0.5, 0.17);
 
 float hash13(vec3 p) {
@@ -174,7 +182,7 @@ vec3 lanternLight(vec3 p, vec3 n) {
   return sum;
 }
 vec3 skyLight(vec3 n) {
-  vec3 amb = mix(vec3(0.010, 0.014, 0.026), vec3(0.026, 0.041, 0.080), n.y * 0.5 + 0.5);
+  vec3 amb = mix(vec3(0.006, 0.009, 0.018), vec3(0.016, 0.027, 0.057), n.y * 0.5 + 0.5);
   return amb + uFlash * (0.35 + 0.65 * max(0.0, n.y * 0.6 - n.z * 0.7));
 }
 float shade(vec2 xz) { return texture2D(uLightmap, mapUv(xz)).a; }
@@ -184,9 +192,9 @@ vec3 applyFog(vec3 color, vec3 p) {
   float dist = length(d);
   float k = d.y / 70.0;
   float layer = abs(k) < 0.01 ? 1.0 : (1.0 - exp(-k)) / k;
-  float f = 1.0 - exp(-0.0030 * exp(-max(0.0, cameraPosition.y) / 70.0) * layer * dist);
+  float f = 1.0 - exp(-0.0021 * exp(-max(0.0, cameraPosition.y) / 70.0) * layer * dist);
   vec3 v = d / max(dist, 1e-4);
-  vec3 fog = vec3(0.022, 0.034, 0.064);
+  vec3 fog = vec3(0.017, 0.028, 0.056);
   fog += vec3(0.030, 0.040, 0.058) * pow(max(0.0, dot(v, uMoonDir)), 5.0);
   fog += uFlash * 0.25;
   vec3 glow = textureLod(uLightmap, mapUv(p.xz), 4.5).rgb * exp(-max(0.0, p.y - texture2D(uGround, mapUv(p.xz)).r) / 9.0);
@@ -205,10 +213,24 @@ vec3 wetReflection(vec3 p, vec3 v, vec3 n) {
     float h = 1.2 + float(i) * 1.0;
     float t = min(h / up, 60.0) * length(r.xz);
     vec3 c = textureLod(uLightmap, mapUv(p.xz + dir * t), 1.0 + float(i) * 0.35).rgb;
-    sum += c * c * 0.55 + c * 0.2;
+    sum += c * 0.16;
     w += 1.0;
   }
-  return sum / w;
+  sum /= w;
+  // 灯具そのものの映り込み。横は細く、縦はさざ波で長く伸びる
+  vec3 rv = normalize(r);
+  float ra = length(rv.xz);
+  for (int i = 0; i < ${MIRROR_LAMPS}; i++) {
+    vec3 d = uMirror[i].xyz - p;
+    float dl = length(d);
+    d /= dl;
+    float side = (d.x * rv.z - d.z * rv.x) / max(ra, 0.05);
+    float front = step(0.0, dot(d.xz, rv.xz));
+    float rise = d.y - rv.y;
+    float width = 0.020 + 0.10 / dl;
+    sum += uMirrorColors[i] * uMirror[i].w * front * exp(-side * side / (width * width) - rise * rise * (rise > 0.0 ? 16.0 : 9.0)) * 3.2 / (1.0 + dl * 0.045);
+  }
+  return sum;
 }
 `;
 
@@ -343,3 +365,27 @@ export function updateCarLamps(lamps: readonly Lamp[], x: number, y: number, z: 
   }
 }
 
+
+/** 路面と川に映す灯りを、カメラの少し先を中心に選ぶ */
+export function updateMirrorLamps(lamps: readonly Lamp[], x: number, z: number): void {
+  const scored: { lamp: Lamp; d: number }[] = [];
+  for (const lamp of lamps) {
+    if (lamp.kind !== 'gas' && lamp.kind !== 'street' && lamp.kind !== 'vending') continue;
+    const d = Math.hypot(lamp.x - x, lamp.z - z);
+    if (d < 95) scored.push({ lamp, d });
+  }
+  scored.sort((a, b) => a.d - b.d);
+  const limit = scored[MIRROR_LAMPS]?.d ?? 95;
+  for (let i = 0; i < MIRROR_LAMPS; i++) {
+    const slot = night.uMirror.value[i]!;
+    const item = scored[i];
+    if (!item) {
+      slot.set(x, 90, z, 0);
+      continue;
+    }
+    const { lamp, d } = item;
+    // 圏外に出る直前で消えるので、入れ替わりが目立たない
+    slot.set(lamp.x, lamp.y + lampHeadHeight(lamp.kind), lamp.z, Math.min(1, (limit - d) / 12));
+    night.uMirrorColors.value[i]!.set(lamp.color[0], lamp.color[1], lamp.color[2]);
+  }
+}

@@ -119,11 +119,13 @@ export class CarModel {
     this.body.add(new THREE.Mesh(lens.build(), lensMat), new THREE.Mesh(tail.build(), this.tail), new THREE.Mesh(back.build(), this.reverse), new THREE.Mesh(amber.build(), amberMat));
     this.addPlate(tex, uFront);
     this.addWheels(solid, chrome);
+    this.addContactShade();
 
-    this.headlight = new THREE.SpotLight(0xfff0d2, 330, 62, 0.62, 0.5, 1.7);
+    this.headlight = new THREE.SpotLight(0xfff0d2, 640, 70, 0.62, 0.5, 1.75);
     this.headlight.map = makeBeamTexture();
-    this.headlight.position.set(1.5, 0.66, 0);
-    this.headlight.target.position.set(12, -0.75, 0);
+    // 実際の灯具より少し高く置き、雪面の凹凸に影が出る角度にする
+    this.headlight.position.set(1.35, 0.98, 0);
+    this.headlight.target.position.set(12, -0.62, 0);
     this.headlight.castShadow = shadows;
     this.headlight.shadow.mapSize.set(1024, 1024);
     this.headlight.shadow.camera.near = 0.4;
@@ -135,7 +137,7 @@ export class CarModel {
   update(v: VehicleState, signals: CarSignals, dt: number): void {
     this.root.position.set(v.x, v.y, v.z);
     this.root.rotation.set(v.roll, v.yaw, v.pitch);
-    this.body.position.y = v.heave;
+    this.body.position.y = v.heave - 0.05;
     this.body.rotation.set(-v.bodyRoll, 0, v.bodyPitch);
     for (const w of this.wheels) {
       if (w.front) w.steer.rotation.y = v.steer;
@@ -204,6 +206,29 @@ export class CarModel {
     }
   }
 
+  /** 車の真下に落ちる柔らかい暗がり */
+  private addContactShade(): void {
+    const mesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(3.7, 2.1).rotateX(-Math.PI / 2),
+      new THREE.ShaderMaterial({
+        transparent: true,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: -5,
+        polygonOffsetUnits: -5,
+        vertexShader: 'varying vec2 vQ; void main() { vQ = uv * 2.0 - 1.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+        fragmentShader: `varying vec2 vQ;
+          void main() {
+            vec2 d = max(abs(vQ) - vec2(0.60, 0.42), 0.0) / vec2(0.40, 0.58);
+            gl_FragColor = vec4(0.004, 0.006, 0.012, 0.80 * pow(max(0.0, 1.0 - length(d)), 1.8));
+          }`,
+      }),
+    );
+    mesh.position.y = 0.035;
+    mesh.renderOrder = 3;
+    this.root.add(mesh);
+  }
+
   private buildInterior(m: Mesher): void {
     const dark: Surface = { color: col(0x1b1a1a), rough: 0.9 };
     const seat: Surface = { color: col(0x7c3a26), rough: 0.6 };
@@ -253,12 +278,12 @@ export class CarModel {
       m.grid(1, 16, (u, v) => {
         const x = -0.98 + v * 1.62;
         const tip = Math.max(0, v - 0.86) / 0.14;
-        return [x, y + 0.045 + tip * tip * 0.13, z + (0.5 - u) * 0.075 * (1 - tip * tip * 0.75)];
+        return [x, y + 0.045 + tip * tip * 0.075, z + (0.5 - u) * -0.075 * Math.sqrt(1 - tip ** 3 * 0.96)];
       }, board);
       m.grid(1, 16, (u, v) => {
         const x = -0.98 + v * 1.62;
         const tip = Math.max(0, v - 0.86) / 0.14;
-        return [x, y + 0.03 + tip * tip * 0.13, z + (u - 0.5) * 0.075 * (1 - tip * tip * 0.75)];
+        return [x, y + 0.03 + tip * tip * 0.075, z + (u - 0.5) * -0.075 * Math.sqrt(1 - tip ** 3 * 0.96)];
       }, { color: col(0x23211f), rough: 0.4 });
       m.box(-0.2, y + 0.045, z, 0.22, 0.035, 0.06, steel);
     }
@@ -439,7 +464,7 @@ function lampLit<T extends THREE.MeshStandardMaterial>(material: T, key: string,
 }
 
 function makePaint(env: THREE.Texture): THREE.MeshPhysicalMaterial {
-  const mat = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.42, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.07, envMap: env, envMapIntensity: 1.15, side: THREE.DoubleSide });
+  const mat = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.42, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.07, envMap: env, envMapIntensity: 0.9, side: THREE.DoubleSide });
   return lampLit(mat, 'paint', 1, {
     vertexHead: 'varying vec3 vO; varying vec3 vON;',
     vertexBody: 'vO = position; vON = normal;',
@@ -449,7 +474,7 @@ function makePaint(env: THREE.Texture): THREE.MeshPhysicalMaterial {
       float gd = glassSd(vO, on);
       if (gd < 0.0) discard;
       float px = max(fwidth(vO.x) + fwidth(vO.y) + fwidth(vO.z), 0.0008) * 0.6;
-      vec3 red = vec3(0.52, 0.030, 0.018);
+      vec3 red = vec3(0.43, 0.017, 0.011);
       vec3 ivory = vec3(0.80, 0.70, 0.50);
       // 肩の線を境に 2 色
       float belt = 0.872 + 0.012 * vO.x;
@@ -484,10 +509,11 @@ function makePaint(env: THREE.Texture): THREE.MeshPhysicalMaterial {
       metalnessFactor = bright;
       roughnessFactor = mix(mix(0.42, 0.85, max(rubber, seam)), 0.2, bright);
       // 走っているうちに付いた雪と凍った泥はね
-      float dirt = texture2D(uNoise, vO.xy * 1.7 + vO.z).g;
+      vec2 skin = abs(on.x) > 0.6 ? vO.zy : (abs(on.y) > 0.7 ? vO.xz : vO.xy);
+      float dirt = texture2D(uNoise, skin * 0.9 + 0.3).r * 0.6 + texture2D(uNoise, skin * 2.3).g * 0.4;
       float low = smoothstep(0.46, 0.22, vO.y + (dirt - 0.5) * 0.30);
       float rear = smoothstep(-1.2, -1.45, vO.x) * smoothstep(0.75, 0.35, vO.y + (dirt - 0.5) * 0.5) * 0.45;
-      float dust = max(low * 0.55, rear) * smoothstep(0.35, 0.7, dirt + 0.18);
+      float dust = max(low * 0.6, rear) * smoothstep(0.30, 0.85, dirt + 0.18);
       float top = smoothstep(0.80, 0.97, on.y) * smoothstep(0.42, 0.66, texture2D(uNoise, vO.xz * 0.9 + 0.2).r + texture2D(uNoise, vO.xz * 3.1).g * 0.2 - 0.05) * step(0.6, vO.y) * 0.85;
       float cover = max(dust, top);
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.70, 0.76, 0.85), cover);
@@ -519,7 +545,8 @@ function makeCarGlass(env: THREE.Texture): THREE.MeshPhysicalMaterial {
       float gd = glassSd(vO, on);
       if (gd > 0.002 || dot(on, vec3(vO.x + 0.2, vO.y - 0.95, vO.z * 1.3)) < 0.0) discard;
       // 縁から広がる霜。ワイパーが拭く範囲は透明
-      float n = texture2D(uNoise, vO.xy * 2.3 + vO.z * 1.7).g * 0.6 + texture2D(uNoise, vO.zy * 7.0 + vO.x).g * 0.4;
+      vec2 skin = abs(on.x) > abs(on.z) ? vO.zy : vO.xy;
+      float n = texture2D(uNoise, skin * 1.3).g * 0.65 + texture2D(uNoise, skin * 4.0).g * 0.35;
       float frost = smoothstep(-0.055, 0.0, gd + (n - 0.5) * 0.06) * 0.85;
       diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.70, 0.78, 0.88), frost);
       diffuseColor.a = mix(0.30, 0.82, frost);

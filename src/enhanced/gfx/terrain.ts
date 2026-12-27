@@ -101,10 +101,11 @@ function makeGroundMaterial(): THREE.MeshStandardMaterial {
       // 圧雪の路面
       float onRoad = smoothstep(0.35, -0.45, vRoad.x + (nB.r - 0.5) * 0.9);
       float lane = abs(vRoad.y - 1.45 - (nA.g - 0.5) * 0.35);
-      float rut = smoothstep(0.42, 0.12, abs(lane - 0.6) + (nB.g - 0.5) * 0.24);
+      float rut = smoothstep(0.34, 0.14, abs(lane - 0.6) + (nB.g - 0.5) * 0.22);
       float grain = nC.g;
       vec3 packed = mix(vec3(0.56, 0.61, 0.69), vec3(0.72, 0.77, 0.84), nB.r * 0.7 + grain * 0.4 - 0.05);
-      packed *= 1.0 - rut * 0.22;
+      packed *= 1.0 - rut * 0.36;
+      packed *= 0.86 + 0.22 * smoothstep(0.35, 0.65, nC.r);
       // 横に走る細かなタイヤ目と、わだちの側面
       vec3 roadN = normalize(wN + vec3(nC.b - 0.5, 0.0, nC.a - 0.5) * 0.34 * smoothstep(40.0, 5.0, wDist) + vec3(nB.b - 0.5, 0.0, nB.a - 0.5) * 0.28);
 
@@ -142,7 +143,7 @@ function makeGroundMaterial(): THREE.MeshStandardMaterial {
       extra += vec3(1.0, 0.97, 0.92) * snowGlint(vWPos, wV, wDist) * lit * 10.0 * (1.0 - onRoad * 0.75) * (1.0 - rock);
       float fres = pow(1.0 - max(0.0, dot(wV, wN)), 4.0);
       if (onRoad > 0.01) {
-        float mirror = max(wet * mix(0.35, 1.0, puddle), rut * onRoad * 0.10);
+        float mirror = wet * mix(0.30, 1.0, puddle);
         extra += wetReflection(vWPos, wV, wN) * mirror * (0.05 + 0.95 * fres) * 2.6;
         extra += vec3(0.02, 0.032, 0.06) * wet * fres;
       }`,
@@ -151,8 +152,8 @@ function makeGroundMaterial(): THREE.MeshStandardMaterial {
 
 /** 町の外の山並み。正方形の輪を外へ広げていく格子 */
 export function buildMountains(): THREE.Mesh {
-  const rings = 58;
-  const side = 84;
+  const rings = 84;
+  const side = 150;
   const per = side * 4;
   const position: number[] = [];
   const index: number[] = [];
@@ -194,11 +195,13 @@ export function buildMountains(): THREE.Mesh {
       wN = normalize(wN + vec3(b.b - 0.5, 0.0, b.a - 0.5) * 0.85 + vec3(c.b - 0.5, 0.0, c.a - 0.5) * 0.4);
       // 標高が下がるほど針葉樹の森になる
       float treeLine = 170.0 + (a.r - 0.5) * 150.0;
-      float forest = smoothstep(treeLine + 40.0, treeLine - 60.0, vWPos.y) * smoothstep(0.35, 0.62, b.r * 0.5 + c.g * 0.55 + a.g * 0.12);
+      float forest = smoothstep(treeLine + 40.0, treeLine - 60.0, vWPos.y) * smoothstep(0.42, 0.56, b.r * 0.34 + texture2D(uNoise, vWPos.xz * 0.021).g * 0.62 + a.g * 0.08);
       float rock = smoothstep(0.80, 0.60, wN.y + (c.r - 0.5) * 0.25) * smoothstep(110.0, 230.0, vWPos.y);
       vec3 snow = vec3(0.80, 0.86, 0.95);
       diffuseColor.rgb = mix(snow, vec3(0.050, 0.068, 0.085), max(forest * 0.86, rock * 0.75));
       moonShade = mix(1.0, 0.8, forest);`,
+    // 逆光の斜面でも、雪は空の明るさを受けて青白く見える
+    light: 'reflectedLight.indirectDiffuse += diffuseColor.rgb * vec3(0.020, 0.032, 0.062) * (0.5 + 0.5 * wN.y);',
   });
   const mesh = new THREE.Mesh(g, material);
   mesh.frustumCulled = false;
@@ -248,7 +251,8 @@ export function buildRiver(): THREE.Mesh {
         // 月の光の帯
         col += vec3(0.6, 0.75, 1.0) * pow(max(0.0, dot(r, uMoonDir)), 220.0) * 1.1;
         // 瀬の白い泡
-        float foam = smoothstep(0.70, 0.86, texture2D(uNoise, vec2(p.x * 0.11 - flow * 0.2, p.y * 0.42)).r + texture2D(uNoise, vec2(p.x * 0.7 - flow * 0.7, p.y * 1.3)).g * 0.22);
+        float foam = smoothstep(0.62, 0.80, texture2D(uNoise, vec2(p.x * 0.045 - flow * 0.09, p.y * 0.34)).r);
+        foam *= smoothstep(0.42, 0.70, texture2D(uNoise, vec2(p.x * 0.42 - flow * 0.5, p.y * 1.7)).g) * 0.8;
         vec3 light = skyLight(vec3(0.0, 1.0, 0.0)) + townLight(vP + vec3(0.0, 2.0, 0.0), vec3(0.0, 1.0, 0.0)) * 0.8;
         col += foam * light * 0.34;
         gl_FragColor = vec4(applyFog(col, vP), 1.0);

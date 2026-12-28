@@ -100,11 +100,18 @@ export class Tracks {
     if (moved < 0.22) {
       // 先頭の点だけ車輪に追従させ、帯が車輪から離れないようにする
       if (this.head > 0) this.write(this.head, wheels, sideX, sideZ, strength, slip);
+      this.stack(this.head, this.head + 1);
       this.flush();
       return;
     }
     if (moved > 3) this.broken = true;
     if (prev && !this.broken) this.length += moved;
+    if (this.broken) {
+      // 前の帯はその場で閉じ、離れた所から始める。間には見えない点を 2 つ挟み、帯が渡らないようにする
+      this.stack(this.head, this.head + 1);
+      this.head += 2;
+      this.last = [];
+    }
     this.write(this.head, wheels, sideX, sideZ, this.broken ? 0 : strength, slip);
     this.head++;
     this.write(this.head, wheels, sideX, sideZ, strength, slip);
@@ -116,6 +123,7 @@ export class Tracks {
         this.info.setW(o + 1, 0);
       }
     }
+    this.stack(this.head, this.head + 1);
     this.broken = false;
     this.last = wheels.map((p) => ({ x: p.x, z: p.z }));
     this.flush();
@@ -123,6 +131,18 @@ export class Tracks {
 
   private mix: [powder: number, ice: number] = [0, 0];
   private from = 0;
+
+  /** to の点を from の真上へ重ねて見えなくする。輪の継ぎ目（最新の点と最も古い点の間）に帯が張られるのを防ぐ */
+  private stack(from: number, to: number): void {
+    for (let w = 0; w < 2; w++) {
+      const a = (w * this.count + (from % this.count)) * 2;
+      const b = (w * this.count + (to % this.count)) * 2;
+      for (const k of [0, 1]) {
+        this.position.setXYZ(b + k, this.position.getX(a + k), this.position.getY(a + k), this.position.getZ(a + k));
+        this.info.setW(b + k, 0);
+      }
+    }
+  }
 
   private write(slot: number, wheels: readonly { x: number; y: number; z: number }[], sx: number, sz: number, strength: number, slip: number): void {
     // 新雪では雪を押しのけて太く、横滑り中はさらに広く残る

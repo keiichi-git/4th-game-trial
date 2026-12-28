@@ -507,7 +507,9 @@ export function terrainHeight(x: number, z: number, hit: RoadHit | null = neares
   let h = natural;
   if (hit) {
     const reach = 10 + Math.abs(natural - hit.height) * 1.6;
-    const t = smoothstep(0.8, Math.min(FAR - 2, reach), hit.edge);
+    // 雪原の奥では縁から近くても道からは遠い。道を探すのをやめる距離（FAR）までに山の高さへつなぎ終え、段差を残さない
+    const beyond = smoothstep(FAR - 28, FAR - 2, hit.roadEdge) * smoothstep(0.8, 8, hit.edge);
+    const t = Math.max(smoothstep(0.8, Math.min(FAR - 2, reach), hit.edge), beyond);
     h = lerp(hit.height, natural, t);
     if (hit.edge > -0.4 && hit.edge < 8 && !hit.bridge) h += bankHeight(x, z, hit.edge);
   }

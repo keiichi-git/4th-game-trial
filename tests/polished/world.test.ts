@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LOOKOUT_S, nearestRoad, RIVER_HALF, riverZ, roadAt, roads, surfaceHeight } from '../../src/polished/core/world';
+import { LOOKOUT_S, nearestRoad, RIVER_HALF, riverZ, roadAt, roads, surfaceHeight, terrainHeight } from '../../src/polished/core/world';
 
 const loop = roads[0]!;
 
@@ -56,5 +56,21 @@ describe('world', () => {
   it('LOOKOUT_S は環状路の最も南の点', () => {
     const p = roadAt(loop, LOOKOUT_S);
     expect(p.z).toBeCloseTo(Math.max(...loop.samples.map((q) => q.z)), 3);
+  });
+
+  it('道を探すのをやめる距離の境目で、地面に段差ができない', () => {
+    const step = 0.25;
+    let worst = 0;
+    let borders = 0;
+    for (let x = -300; x < 300; x += 1) {
+      for (let z = -300; z < 300; z += step) {
+        if (!nearestRoad(x, z) === !nearestRoad(x, z + step)) continue;
+        borders++;
+        worst = Math.max(worst, Math.abs(terrainHeight(x, z) - terrainHeight(x, z + step)));
+      }
+    }
+    expect(borders).toBeGreaterThan(100);
+    // 0.25m 進む間の、もとの斜面による高低差だけが残る
+    expect(worst).toBeLessThan(0.3);
   });
 });

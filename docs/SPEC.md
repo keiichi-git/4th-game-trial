@@ -33,7 +33,7 @@
   - `tests/baseline/`：B 用単体テスト
 - `enhanced.html` / `src/enhanced/`：**Pattern 2（A：After / 品質プロンプト版『雪灯りドライブ』）** — ステップ 2 完了・凍結
   - `tests/enhanced/`：A 用単体テスト
-- `polished.html` / `src/polished/`：**Pattern 3（C：ブラッシュアップ版）** — ステップ 3 で A を複製して独立改修
+- `polished.html` / `src/polished/`：**Pattern 3（C：ブラッシュアップ版）** — A を複製して独立改修・ステップ 3 完了（仕様は第 5 章）
   - `tests/polished/`：C 用単体テスト
 - `docs/proposals/`：
   - `baseline-log.md`（＋ `baseline/` スクショ）：B の検証ログ
@@ -48,3 +48,21 @@
 - **スマホ操作**：画面上のタッチ操作。`touch-action: none` / `user-select: none` 必須。C では「滑る」ボタンを廃止し、左右ステアリング・ブレーキ・アクセルの 3 操作にシンプル化する。
 - **ビルド互換**：`vite.config.ts` で `base: './'` とマルチページ入力（`index.html`, `baseline.html`, `enhanced.html`, `polished.html`）を設定する。
 - **戻り導線**：各ゲームページには比較ランチャー（`./index.html`）へ戻る控えめなリンクを置く。
+
+---
+
+## 5. C（ブラッシュアップ版）の仕様
+
+A の世界・目的・BGM を引き継ぎ、次の点だけが異なる。調整値と計測結果は `docs/proposals/polished-log.md` を参照。
+
+- **操作**：アクセル・ブレーキ・ハンドルの 3 つだけ。サイドブレーキは無い（`Space` は何もしない）。
+- **車両（`core/vehicle.ts`）**：ブレーキの荷重移動、またはアクセル＋大きな舵で後輪が流れる。逆ハンドル＋アクセルで角度を維持でき、放置してもスピンしない。壁に触れても勢いの一部が壁沿いに残る。
+- **路面（`core/world.ts` の `surfaceAt` / `surfaceType`）**：
+  - `packed`（圧雪）：道路中央。
+  - `powder`（新雪）：路肩と雪原。抵抗が大きく、雪煙・深い跡・ザクザク音が出る。
+  - `ice`（アイスバーン）：橋 2 本と坂の 3 区間。摩擦が最も低く、制動距離が伸びる。
+- **雪原（`snowFields`）**：町はずれの雪広場、合掌集落の雪原、展望所手前の雪広場の 3 か所。外周は柔らかく押し戻し、地図にも表示する。
+- **人物**：通りの人（`person`）は置かない。
+- **起動**：シェーダーの準備と町の組み立てを並行し、道の探索はマス目で絞り込む。
+- **保存**：最高記録などは A と別のキー（`polished-snowy-drive`）に保存する。
+- **比較ページ**：`index.html` は B / A / C の 3 枚のカードを表示する（仕上げはステップ 4）。

@@ -13,6 +13,7 @@ export default defineConfig({
         index: page('index.html'),
         baseline: page('baseline.html'),
         enhanced: page('enhanced.html'),
+        polished: page('polished.html'),
       },
     },
   },

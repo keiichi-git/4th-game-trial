@@ -14,7 +14,7 @@ Claude Code に次のように伝えるだけで、順番に実装を進めら�
 - [x] **ステップ 2（A：After）**：[品質プロンプト追加版「雪灯りドライブ」（ゼロから独立構築）](./step02-enhanced-snowy-drive.md)（凍結保存）
 - [x] **ステップ 3（C：Brushed-up）**：[ブラッシュアップ版（セガラリー風 3 操作雪道ドリフト・路面差＆雪原開放・人削除・起動高速化）](./step03-polished-snow-drift.md)
 - [x] **ステップ 3.5（C の修正）**：[独立審査の「先に直したい」5 件](../proposals/polished-review.md)（ドリフトの角度・壁走り・黒い崖・ペダルの滑らせ操作・延びるタイヤ痕）
-- [ ] **ステップ 4（仕上げ）**：[3 パターン比較ランチャー（`index.html`）整備＆`k1-log.com` 公開仕上げ](./step04-launcher-and-release-polish.md)
+- [-] **ステップ 4（仕上げ）**：[3 パターン比較ランチャー（`index.html`）整備＆`k1-log.com` 公開仕上げ](./step04-launcher-and-release-polish.md)
 
 ---
 

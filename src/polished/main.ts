@@ -5,7 +5,7 @@ import { clamp, damp, smoothstep } from './core/noise';
 import { LIGHT_RADIUS, newQuest, updateQuest } from './core/quest';
 import { buildTown } from './core/town';
 import { CAR, rescue, spawnAt, speedKmh, stepVehicle, type DriveInput, type VehicleState } from './core/vehicle';
-import { riverZ } from './core/world';
+import { riverZ, visibleHeight } from './core/world';
 import { CarModel } from './gfx/car';
 import { beamUniforms, buildBeams, Fireworks, PuffPool, Snowfall } from './gfx/particles';
 import { Post } from './gfx/post';
@@ -311,7 +311,9 @@ async function boot(): Promise<void> {
       w.set(v.x - c * CAR.rear + s * side, 0, v.z + s * CAR.rear + c * side);
       w.y = v.y - Math.sin(v.pitch) * CAR.rear - Math.sin(v.roll) * side;
     });
-    tracks.update(wheel, s, c, 0.85, v.slip, v.powder, v.ice);
+    // 跡は見えている雪面に貼る。車の揺れに合わせると、雪の下に隠れる所ができる
+    const prints = wheel.map((w) => ({ x: w.x, y: visibleHeight(w.x, w.z) + 0.02, z: w.z }));
+    tracks.update(prints, s, c, 0.85, v.slip, v.powder, v.ice);
     const wx = c * v.vf - s * v.vl;
     const wz = -s * v.vf - c * v.vl;
     // 走行風で舞う粉雪、滑ったときの雪煙、路肩に突っ込んだときのしぶき
@@ -333,7 +335,7 @@ async function boot(): Promise<void> {
       }
       puffs.spawn(w.x + (Math.random() - 0.5) * 0.25, w.y + 0.08, w.z + (Math.random() - 0.5) * 0.25,
         wx * 0.35 + throwX + (Math.random() - 0.5) * (1 + burst * 2.4), 0.5 + Math.random() * (0.7 + burst * 2 + deep * 0.9), wz * 0.35 + throwZ + (Math.random() - 0.5) * (1 + burst * 2.4),
-        { life: 0.7 + Math.random() * 0.8, size: 0.14, grow: 0.65 + burst * 1.15 + deep * 0.7, alpha: 0.10 + burst * 0.36, gravity: 1.1, drag: 1.9, red: 0.01 });
+        { life: 0.7 + Math.random() * 0.8, size: 0.14, grow: 0.65 + burst * 1.15 + deep * 0.7, alpha: 0.10 + burst * (0.36 - deep * 0.07), gravity: 1.1, drag: 1.9, red: 0.01 });
     }
     // 冷えた空気で白くなる排気
     exhaust += dt * (7 + drive.throttle * 7);

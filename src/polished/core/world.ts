@@ -559,6 +559,12 @@ export function surfaceHeight(x: number, z: number, hit: RoadHit | null = neares
   return hit.height + bump + bank;
 }
 
+/** 実際に描かれている路面の高さ（車の揺れのための細かな凹凸を含まない） */
+export function visibleHeight(x: number, z: number): number {
+  const hit = nearestRoad(x, z);
+  return hit?.bridge ? hit.height : terrainHeight(x, z, hit);
+}
+
 // ---- 路面 ----
 
 /** 圧雪・ふかふかの新雪・アイスバーン */

@@ -24,7 +24,8 @@ export class Tracks {
       for (let i = 0; i < count; i++) {
         const a = (w * count + i) * 2;
         const b = (w * count + ((i + 1) % count)) * 2;
-        index.push(a, b, a + 1, a + 1, b, b + 1);
+        // 進む向きに対して左・右の順に点が並ぶので、上から見て表になる向きに張る
+        index.push(a, a + 1, b, a + 1, b + 1, b);
       }
     }
     const g = new THREE.BufferGeometry();
@@ -91,7 +92,7 @@ export class Tracks {
   /** wheels は左右の接地点。side は車体の横方向（ワールド） */
   update(wheels: readonly { x: number; y: number; z: number }[], sideX: number, sideZ: number, strength: number, slip: number, powder: number, ice: number): void {
     this.mix = [powder, ice];
-    // 今回さわる輪の範囲だけを GPU へ送り直す
+    // 今回さわる輪の範囲だけを GPU へ送り直す（送り終えた範囲は three.js が消す）
     this.from = this.head;
     const first = wheels[0]!;
     const prev = this.last[0];
@@ -144,7 +145,6 @@ export class Tracks {
   private flush(): void {
     this.headUniform.value.set(this.head, this.count);
     for (const a of [this.position, this.info, this.across]) {
-      a.clearUpdateRanges();
       for (let w = 0; w < 2; w++) {
         const first = this.from % this.count;
         const n = this.head - this.from + 3;

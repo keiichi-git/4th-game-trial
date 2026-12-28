@@ -162,4 +162,20 @@ describe('drift', () => {
     expect(Math.hypot(a.v.x - b.v.x, a.v.z - b.v.z)).toBeLessThan(1);
     expect(Math.abs(a.v.yaw - b.v.yaw)).toBeLessThan(0.15);
   });
+
+  it.each(TYPES)('%s：ハンドルを深く切るほど、段階的に深く流れる', (type) => {
+    const angle = (steer: number): number => Math.abs(slipAngle(sim(start(13, type), type, 4, () => input(steer, 1))));
+    const [half, most, full] = [angle(0.5), angle(0.7), angle(1)];
+    const step = 0.1;
+    expect(half).toBeGreaterThan(0.15);
+    expect(most).toBeGreaterThan(half + step);
+    expect(full).toBeGreaterThan(most + step);
+  });
+
+  it.each(TYPES)('%s：流れていても、ハンドルを戻せば 1.5 秒以内に立ち直る', (type) => {
+    const v = sim(start(13, type), type, 1.5, flick(1));
+    expect(Math.abs(slipAngle(v))).toBeGreaterThan(0.4);
+    sim(v, type, 1.5, () => input(0, 1));
+    expect(Math.abs(slipAngle(v))).toBeLessThan(0.17);
+  });
 });

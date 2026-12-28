@@ -15,11 +15,15 @@ const KEYS: Record<string, 'left' | 'right' | 'up' | 'down'> = {
 };
 const ACTIONS: Record<string, Action> = { KeyC: 'camera', KeyR: 'reset', KeyM: 'sound', Enter: 'again', Escape: 'continue' };
 
+type Pedal = 'gas' | 'brake';
+
 /** キーボードとタッチを、同じ DriveInput にまとめる */
 export class Input {
   private held = new Set<string>();
   private touchSteer = 0;
-  private touch = { gas: false, brake: false };
+  /** 右側のペダルに触れている指と、今踏んでいるペダル */
+  private readonly feet = new Map<number, Pedal>();
+  private showPedals: () => void = () => {};
   private smooth = 0;
   readonly drive: DriveInput = { steer: 0, throttle: 0, brake: 0 };
   onAction: (a: Action) => void = () => {};
@@ -49,8 +53,7 @@ export class Input {
     window.addEventListener('contextmenu', (e) => e.preventDefault());
 
     this.bindSteer(this.find('.zone'), this.find('.steer'));
-    this.bindHold(this.find('.gas'), 'gas');
-    this.bindHold(this.find('.brake'), 'brake');
+    this.bindPedals(this.find('.brake'), this.find('.gas'));
     for (const b of root.querySelectorAll<HTMLButtonElement>('[data-action]')) {
       b.addEventListener('click', () => {
         this.onAction(b.dataset.action as Action);
@@ -67,7 +70,8 @@ export class Input {
 
   private release(): void {
     this.held.clear();
-    this.touch.gas = this.touch.brake = false;
+    this.feet.clear();
+    this.showPedals();
     this.touchSteer = 0;
   }
 
@@ -114,19 +118,39 @@ export class Input {
     zone.addEventListener('pointercancel', end);
   }
 
-  private bindHold(el: HTMLElement, key: 'gas' | 'brake'): void {
-    el.addEventListener('pointerdown', (e) => {
-      el.setPointerCapture(e.pointerId);
-      this.touch[key] = true;
-      el.classList.add('on');
-      e.preventDefault();
-    });
-    const end = (): void => {
-      this.touch[key] = false;
-      el.classList.remove('on');
+  private pressed(pedal: Pedal): boolean {
+    for (const p of this.feet.values()) if (p === pedal) return true;
+    return false;
+  }
+
+  /** ブレーキとアクセルは並んだひと組として扱い、押したまま指を滑らせると踏み替わる。2 本の指なら同時に踏める */
+  private bindPedals(brake: HTMLElement, gas: HTMLElement): void {
+    this.showPedals = () => {
+      brake.classList.toggle('on', this.pressed('brake'));
+      gas.classList.toggle('on', this.pressed('gas'));
     };
-    el.addEventListener('pointerup', end);
-    el.addEventListener('pointercancel', end);
+    const place = (e: PointerEvent): void => {
+      // 2 つのボタンのすき間の真ん中を境目にする
+      const border = (brake.getBoundingClientRect().right + gas.getBoundingClientRect().left) / 2;
+      this.feet.set(e.pointerId, e.clientX < border ? 'brake' : 'gas');
+      this.showPedals();
+    };
+    const lift = (e: PointerEvent): void => {
+      this.feet.delete(e.pointerId);
+      this.showPedals();
+    };
+    for (const el of [brake, gas]) {
+      el.addEventListener('pointerdown', (e) => {
+        el.setPointerCapture(e.pointerId);
+        place(e);
+        e.preventDefault();
+      });
+      el.addEventListener('pointermove', (e) => {
+        if (this.feet.has(e.pointerId)) place(e);
+      });
+      el.addEventListener('pointerup', lift);
+      el.addEventListener('pointercancel', lift);
+    }
   }
 
   update(dt: number): DriveInput {
@@ -134,8 +158,8 @@ export class Input {
     // キーは 0/1 なので、押した瞬間に全開で切れないよう少しならす
     this.smooth += (k - this.smooth) * damp(k === 0 ? 14 : 8, dt);
     this.drive.steer = clamp(this.smooth + this.touchSteer, -1, 1);
-    this.drive.throttle = this.held.has('up') || this.touch.gas ? 1 : 0;
-    this.drive.brake = this.held.has('down') || this.touch.brake ? 1 : 0;
+    this.drive.throttle = this.held.has('up') || this.pressed('gas') ? 1 : 0;
+    this.drive.brake = this.held.has('down') || this.pressed('brake') ? 1 : 0;
     return this.drive;
   }
 }

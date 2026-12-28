@@ -51,6 +51,8 @@ export interface VehicleState {
   plow: number;
   /** 1→0。壁をこすった直後、車首を流れる向きへ戻す手助けの強さ */
   graze: number;
+  /** 1→0。強く当たった直後、車輪が雪にとられて加速が鈍っている度合い */
+  bump: number;
   /** この更新で受けた衝撃の強さ（m/s） */
   impact: number;
 }
@@ -135,6 +137,7 @@ export function spawnAt(s: number, roadIndex = 0): VehicleState {
     ice: 0,
     plow: 0,
     graze: 0,
+    bump: 0,
     impact: 0,
   };
 }
@@ -155,6 +158,14 @@ export function rescue(v: VehicleState): VehicleState {
   return next;
 }
 
+/** 壁へ向かう速さ（m/s）がこの範囲を超えるほど、強い当たりとして勢いを失う。BUMP_LOSS は最大の割合 */
+const BUMP_FROM = 2.2;
+const BUMP_FULL = 5;
+const BUMP_LOSS = 0.85;
+/** 当たった後の加速の鈍り（最大の割合）と、それが戻る速さ（1/s） */
+const BUMP_BOG = 0.75;
+const BUMP_RECOVER = 0.7;
+
 const STEP = 1 / 120;
 
 export function stepVehicle(v: VehicleState, input: DriveInput, dt: number, ground: Ground = WORLD): void {
@@ -169,6 +180,13 @@ function lateral(alpha: number, grip: number): number {
   const a = alpha * 7.5;
   return -grip * (a / Math.sqrt(1 + a * a)) * (1 - 0.14 * smoothstep(0.25, 0.9, Math.abs(alpha)));
 }
+
+/** ドリフト中の車首の寄せ方：角度のずれを詰める速さ（1/s）と、その効きの強さ（1/s） */
+const DRIFT_PULL = 2.2;
+const DRIFT_HOLD = 5;
+
+/** ハンドルの切り方に見合うドリフト角（slipAngle と同じ符号。左へ切ると負） */
+const driftAngle = (steer: number): number => -Math.sign(steer) * 0.72 * Math.max(0, Math.min(1, Math.abs(steer)) - 0.15);
 
 /** 車首から見た、進んでいる向き（左が正）。後退中と止まりかけは 0 */
 export const slipAngle = (v: VehicleState): number => (v.vf > 0.5 || (v.vf > -0.5 && Math.abs(v.vl) > 2) ? Math.atan2(v.vl, v.vf) : 0);
@@ -215,6 +233,8 @@ function substep(v: VehicleState, input: DriveInput, dt: number, ground: Ground)
     if (v.vf > 0.4) drive -= surface.brake * input.brake;
     else drive -= 3.2 * input.brake * Math.max(0, 1 - (v.vf / CAR.reverseSpeed) ** 2);
   }
+  // 遅いときは鈍らせず、雪壁から必ず抜け出せるようにする
+  if (drive > 0) drive *= 1 - BUMP_BOG * v.bump * smoothstep(3, 6, speed);
   const idle = input.throttle === 0 && input.brake === 0;
   const resist = 0.028 * v.vf + (idle ? clamp(v.vf * 2, -0.75, 0.75) : clamp(v.vf, -0.2, 0.2)) + clamp(v.vf, -1, 1) * surface.drag + v.vf * surface.dragV * (1 + 2.2 * v.drift);
   let slopePull = -G * Math.sin(slopePitch) * 0.75;
@@ -227,7 +247,7 @@ function substep(v: VehicleState, input: DriveInput, dt: number, ground: Ground)
   const alphaF = Math.atan2(v.vl + v.yawRate * CAR.front, vf) - v.steer * Math.sign(v.vf || 1);
   const alphaR = Math.atan2(v.vl - v.yawRate * CAR.rear, vf);
   // 後輪は、荷重が前へ抜けたときと、踏みながら大きく切って空転したときに踏ん張りを失う
-  const kick = input.throttle * smoothstep(0.55, 0.95, Math.abs(input.steer)) * smoothstep(5, 8.5, speed);
+  const kick = input.throttle * smoothstep(0.35, 1, Math.abs(input.steer)) * smoothstep(5, 8.5, speed);
   const spun = Math.max(kick, input.throttle * v.drift * 0.85);
   const rearGrip = surface.grip * (1.16 - 0.36 * v.transfer - 0.33 * spun);
   const load = (CAR.mass * G) / 2;
@@ -246,9 +266,10 @@ function substep(v: VehicleState, input: DriveInput, dt: number, ground: Ground)
   v.yawRate = lerp(lerp(v.yawRate, kinYaw, damp(14, dt)), nextYaw, blend);
   v.vl = lerp(lerp(v.vl, kinVl, damp(14, dt)), nextVl, blend);
   // 横を向きすぎる前に、さらに回り込む回転だけを弱めてスピンを防ぐ。立て直す向きの回転は止めない
-  // 流れている間は、車首の振れを進路の曲がりに寄せて、ドリフト角を保ちやすくする
+  // 流れている間は、ハンドルの切り方に応じた角度へ車首を寄せる。深く切るほど深く流れ、戻せば立ち直る
   const path = (fF * Math.cos(v.steer) + fR) / CAR.mass / Math.max(4, Math.hypot(v.vf, v.vl));
-  v.yawRate += (path - v.yawRate) * damp(1.9 * v.drift, dt) * blend;
+  const wanted = path + (beta - driftAngle(input.steer)) * DRIFT_PULL;
+  v.yawRate += (wanted - v.yawRate) * damp(DRIFT_HOLD * v.drift, dt) * blend;
   const deeper = v.yawRate * beta < 0;
   if (deeper) v.yawRate *= 1 - damp(9 * smoothstep(0.5, 0.95, Math.abs(beta)), dt) * blend;
   v.yawRate = clamp(v.yawRate, -2.6, 2.6);
@@ -269,6 +290,7 @@ function substep(v: VehicleState, input: DriveInput, dt: number, ground: Ground)
     v.vl = total * Math.sin(angle);
   }
   v.graze *= Math.exp(-dt * 3.2);
+  v.bump *= Math.exp(-dt * BUMP_RECOVER);
 
   // 位置
   v.yaw += v.yawRate * dt;
@@ -311,6 +333,8 @@ function substep(v: VehicleState, input: DriveInput, dt: number, ground: Ground)
           push -= out;
         }
       }
+      // 硬い欄干に跳ね返されて後ろ向きに止まらないよう、戻る速さを抑える
+      if (hit.bridge) push = Math.max(push, -Math.max(out, 0) - 0.25);
       // 雪原の外周では道の向きが当てにならないので、縁に沿う向きを使う
       const sideX = hit.open ? -n.z : hit.tx;
       const sideZ = hit.open ? n.x : hit.tz;
@@ -322,15 +346,21 @@ function substep(v: VehicleState, input: DriveInput, dt: number, ground: Ground)
       const tz = sideZ * along;
       // 受け止められた勢いの一部を壁沿いへ逃がし、横向きに当たっても止まらず流れ続けるようにする
       const kept = out > 0 ? Math.min(out, -push) * 0.45 : 0;
+      // 強くぶつかったときは壁沿いの勢いも失う。軽くこすっただけなら流し、遅いときは止めきらない。
+      // やわらかい雪原の外周と、氷で滑って当たりやすい橋では控えめにする
+      const bump = smoothstep(BUMP_FROM, BUMP_FULL, out);
+      const lost = Math.max(0, bump - v.bump) * BUMP_LOSS * (soft || hit.bridge ? 0.4 : 1) * smoothstep(3, 9, Math.abs(flow));
+      v.bump = Math.max(v.bump, bump);
       const drag = 1 - clamp(v.plow * 0.6 * dt, 0, 0.5);
-      wx = (wx + n.x * push + tx * kept) * drag;
-      wz = (wz + n.z * push + tz * kept) * drag;
+      wx = (wx * (1 - lost) + n.x * push + tx * kept) * drag;
+      wz = (wz * (1 - lost) + n.z * push + tz * kept) * drag;
       const want = Math.atan2(-tz, tx);
       const diff = Math.atan2(Math.sin(want - v.yaw), Math.cos(want - v.yaw));
       const inward = (c * n.x - s * n.z) * (v.vf < -0.3 ? -1 : 1) > 0.02;
       if (inward) {
         // 壁に沿う向きへ車首を戻す。止まりかけていても効かせ、雪に刺さったままにしない
-        const contact = smoothstep(0, 0.03, v.plow);
+        // 欄干は硬く、ほとんど沈まないので、わずかな触れ方でも効かせる
+        const contact = smoothstep(0, hit.bridge ? 0.006 : 0.03, v.plow);
         if (input.brake === 0) v.graze = Math.max(v.graze, contact);
         const turn = diff * damp(contact * (0.6 + Math.min(Math.hypot(wx, wz), 10) * 0.5 + input.throttle * 2.6), dt);
         v.yaw += turn;

@@ -3,33 +3,59 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#0b1430" />
     <title>夜の雪山の町 3D ドライブ — 3 パターン比較</title>
+    <meta name="description" content="同じお題から AI が作った 3 つの 3D ドライブゲームを、ブラウザですぐに遊び比べられます。通常版・品質プロンプト追加版・ブラッシュアップ版。" />
+    <meta property="og:title" content="夜の雪山の町 3D ドライブ — 3 パターン比較" />
+    <meta property="og:description" content="同じお題から AI が作った 3 つの 3D ドライブゲームを、ブラウザですぐに遊び比べられます。" />
+    <meta property="og:type" content="website" />
+    <meta property="og:image" content="./ogp.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
     <link rel="stylesheet" href="./src/launcher/style.css" />
   </head>
   <body>
+    <a class="home" href="/play/">← K1 LOG</a>
     <main>
-      <h1>夜の雪山の町 3D ドライブ</h1>
-      <p class="lead">同じお題から生まれた 3 つのゲームを遊び比べる検証ページです。</p>
+      <header>
+        <h1>夜の雪山の町 <span>3D ドライブ</span></h1>
+        <p>「小さな車で夜の雪山の町を走る」という同じお題から、AI が作った 3 つのゲームです。作り方でどこまで変わるか、走って比べてみてください。</p>
+      </header>
       <div class="cards">
-        <a class="card" href="./baseline.html">
-          <span class="tag">Before</span>
-          <h2>通常版</h2>
-          <p>ゲームの要望だけを伝えて作った版です。</p>
-          <span class="action">通常版を遊ぶ</span>
-        </a>
-        <a class="card" href="./enhanced.html">
-          <span class="tag">After</span>
-          <h2>品質プロンプト追加版</h2>
-          <p>同じ要望に、品質を高める指示を足して作った版です。</p>
-          <span class="action">品質プロンプト追加版を遊ぶ</span>
-        </a>
-        <a class="card" href="./polished.html">
-          <span class="tag">Brushed-up</span>
-          <h2>ブラッシュアップ版</h2>
-          <p>After を実際に遊んだ人の感想をもとに、雪道の走りと起動の速さを磨いた版です。</p>
-          <span class="action">ブラッシュアップ版を遊ぶ</span>
-        </a>
+        <article class="card">
+          <img src="./thumbs/baseline.jpg" width="720" height="405" alt="通常版の画面。角ばった家が並ぶ雪の町を赤い車が走る" />
+          <div class="body">
+            <p class="tag">Before</p>
+            <h2>通常版</h2>
+            <p class="made"><b>約 10 分</b>ゲームの要望だけで制作</p>
+            <p>碁盤目の雪の町で、光る結晶を 12 個集めます。道路と雪の上で車の動きが変わります。</p>
+            <a class="play" href="./baseline.html">通常版を遊ぶ</a>
+          </div>
+        </article>
+        <article class="card">
+          <img src="./thumbs/enhanced.jpg" width="720" height="405" alt="品質プロンプト追加版の画面。灯りのともる温泉街とかまくら" />
+          <div class="body">
+            <p class="tag">After</p>
+            <h2>品質プロンプト追加版</h2>
+            <p class="made"><b>約 1 時間</b>品質の指示を足し、AI だけで制作</p>
+            <p>実在の温泉街や合掌集落を参考に、独立審査を経て見た目と音を作り込みました。かまくら 12 か所に灯りをともします。</p>
+            <a class="play" href="./enhanced.html">品質プロンプト追加版を遊ぶ</a>
+          </div>
+        </article>
+        <article class="card best">
+          <img src="./thumbs/polished.jpg" width="720" height="405" alt="ブラッシュアップ版の画面。温泉街の雪道で車が横に滑っている" />
+          <div class="body">
+            <p class="tag">Brushed-up<span>おすすめ</span></p>
+            <h2>ブラッシュアップ版</h2>
+            <p class="made"><b>After を改良</b>遊んだ感想と再審査を反映</p>
+            <p>アクセル・ブレーキ・ハンドルだけで雪道ドリフト。圧雪・新雪・氷で滑り方が変わり、走れる雪原も 3 か所。起動も速くなりました。</p>
+            <a class="play" href="./polished.html">ブラッシュアップ版を遊ぶ</a>
+          </div>
+        </article>
       </div>
+      <footer>最短記録や音の設定は、このブラウザの中にだけ保存されます。</footer>
     </main>
   </body>
 </html>

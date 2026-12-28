@@ -1,42 +1,111 @@
+:root {
+  --night: #0b1430;
+  --slope: #16234a;
+  --card: #1b2a55;
+  --line: #34477d;
+  --snow: #f1f5ff;
+  --mist: #c3cfec;
+  --lamp: #ffc873;
+}
 * { box-sizing: border-box; }
+html { background: var(--night); }
 body {
   margin: 0;
   min-height: 100vh;
-  display: grid;
-  place-items: center;
-  padding: 24px 16px;
-  background: linear-gradient(#0b1430, #1d2c52);
-  color: #eef3ff;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  padding: max(8px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+  background: linear-gradient(var(--night), var(--slope));
+  color: var(--snow);
   font-family: system-ui, 'Hiragino Sans', 'Noto Sans JP', sans-serif;
   line-height: 1.6;
 }
-main { width: 100%; max-width: 960px; }
-h1 { margin: 0; font-size: clamp(22px, 5vw, 32px); }
-.lead { margin: 8px 0 24px; color: #b9c6e6; }
-.cards { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
-.card {
-  display: flex;
-  flex-direction: column;
-  padding: 20px;
-  border-radius: 14px;
-  background: #22335f;
-  color: inherit;
+a { color: inherit; }
+a:focus-visible { outline: 3px solid var(--lamp); outline-offset: 3px; }
+h1, h2, p { margin: 0; }
+
+.home {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  min-width: 44px;
+  min-height: 44px;
+  color: var(--mist);
+  font-size: 14px;
   text-decoration: none;
 }
-a.card:hover { background: #2a3f74; }
-a.card:focus-visible { outline: 3px solid #ffc873; outline-offset: 3px; }
-.card h2 { margin: 4px 0; font-size: 20px; }
-.card p { margin: 0 0 20px; color: #c7d2ee; font-size: 14px; }
-.tag { color: #ffc873; font-size: 14px; font-weight: 700; }
-.action {
-  margin-top: auto;
-  min-height: 48px;
+.home:hover { color: var(--snow); text-decoration: underline; }
+
+main { width: 100%; max-width: 1160px; margin: auto; }
+header { margin-bottom: 18px; }
+h1 { font-size: clamp(24px, 3vw, 32px); line-height: 1.3; }
+h1 span { display: inline-block; }
+header p { margin-top: 4px; color: var(--mist); font-size: 15px; }
+
+.cards { display: grid; gap: 20px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--card);
+}
+.card img { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; }
+.body { flex: 1; display: flex; flex-direction: column; padding: 12px 16px 16px; }
+.body > p { color: var(--mist); font-size: 14px; }
+.body .tag { display: flex; align-items: center; gap: 10px; font-weight: 700; }
+.tag span { padding: 0 10px; border-radius: 99px; background: var(--lamp); color: #2b1c05; font-size: 13px; }
+h2 { font-size: 20px; line-height: 1.4; }
+.body .made { margin: 4px 0 6px; color: var(--snow); }
+.made b { margin-right: 10px; color: var(--lamp); }
+.play {
   display: grid;
   place-items: center;
+  min-height: 48px;
+  margin-top: auto;
+  border: 1px solid var(--lamp);
   border-radius: 10px;
-  background: #ffc873;
-  color: #2b1c05;
+  color: var(--lamp);
+  font-size: 15px;
   font-weight: 700;
+  text-align: center;
+  text-decoration: none;
 }
-.disabled { background: #18244a; }
-.disabled .action { background: #2b3963; color: #c7d2ee; }
+.made + p { margin-bottom: 14px; }
+/* カードのどこを押しても始められる */
+.play::after { content: ''; position: absolute; inset: 0; }
+.play:focus-visible { outline: none; }
+.card:focus-within:has(:focus-visible) { outline: 3px solid var(--lamp); outline-offset: 3px; }
+.best { border-color: var(--lamp); }
+.best .tag { color: var(--lamp); }
+.best .play { background: var(--lamp); color: #2b1c05; }
+@media (hover: hover) {
+  .card:hover { background: #22346a; }
+  .card:hover .play { background: #ffd899; border-color: #ffd899; color: #2b1c05; }
+}
+
+footer {
+  width: fit-content;
+  margin: 18px auto 0;
+  padding: 6px 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: var(--mist);
+  font-size: 13px;
+}
+
+/* 横長のスマホやタブレットでは、画像を左に置いて縦に並べる */
+@media (max-width: 959px) {
+  .cards { grid-template-columns: 1fr; gap: 14px; }
+}
+@media (min-width: 600px) and (max-width: 959px) {
+  .card { flex-direction: row; }
+  .card img { width: 42%; aspect-ratio: auto; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .card, .play { transition: background-color 0.2s, color 0.2s, border-color 0.2s; }
+}

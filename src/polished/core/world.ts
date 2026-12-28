@@ -1,4 +1,5 @@
 import { clamp, fbm2, lerp, noise2, ridged2, smoothstep } from './noise';
+import { LIGHT_RADIUS } from './quest';
 
 /**
  * 地形・川・道路網・雪原。座標は x=東、z=南、y=上（メートル）。
@@ -226,6 +227,9 @@ export interface LanternSpot {
   /** 入口の前。除雪の雪を切り開いておく */
   gateX: number;
   gateZ: number;
+  /** 灯りの届く範囲を伸ばす先。道幅が広く、反対の端まで届かない所だけ道側へ離れる */
+  reachX: number;
+  reachZ: number;
 }
 
 /** 道路上で (x,z) に最も近い点の道のり */
@@ -240,8 +244,10 @@ function placeLantern(road: Road, s: number, side: 1 | -1): LanternSpot {
   let c = at(p.w + 2.3, sd);
   if (Math.abs(c.z - riverZ(c.x)) < RIVER_HALF + 1.2) c = at(p.w + 2.3, (sd = -sd));
   const g = at(p.w + 0.2, sd);
+  // 反対の端までの距離が届く距離を超える分だけ伸ばす（0.5 は端を走る車のためのゆとり）
+  const r = at(p.w + 2.3 - Math.max(0, p.w * 2 + 2.3 + 0.5 - LIGHT_RADIUS), sd);
   // 来る車のほうへ少し振り向けて、入口が遠くから見えるようにする
-  return { ...c, y: p.h, yaw: Math.atan2(p.x - p.tx * 5 - c.x, p.z - p.tz * 5 - c.z), gateX: g.x - p.tx * 0.9, gateZ: g.z - p.tz * 0.9 };
+  return { ...c, y: p.h, yaw: Math.atan2(p.x - p.tx * 5 - c.x, p.z - p.tz * 5 - c.z), gateX: g.x - p.tx * 0.9, gateZ: g.z - p.tz * 0.9, reachX: r.x, reachZ: r.z };
 }
 
 const LOOP_SPOTS: readonly [x: number, z: number, side: 1 | -1][] = [

@@ -85,6 +85,8 @@ export interface Lantern {
   y: number;
   z: number;
   yaw: number;
+  reachX: number;
+  reachZ: number;
 }
 
 export interface FootBridge {
@@ -164,7 +166,7 @@ export function buildTown(): Town {
     lamps: [],
     trees: [],
     props: [],
-    lanterns: lanternSpots.map(({ x, y, z, yaw }) => ({ x, y, z, yaw })),
+    lanterns: lanternSpots.map(({ x, y, z, yaw, reachX, reachZ }) => ({ x, y, z, yaw, reachX, reachZ })),
     footBridges: [],
     guardRails: [],
     poleLines: [],

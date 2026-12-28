@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { Sound } from './audio';
 import { ChaseCamera } from './camera';
 import { clamp, damp, smoothstep } from './core/noise';
-import { LIGHT_RADIUS, newQuest, updateQuest } from './core/quest';
+import { LIGHT_RADIUS, newQuest, spotDistance, updateQuest } from './core/quest';
 import { buildTown } from './core/town';
 import { CAR, rescue, spawnAt, speedKmh, stepVehicle, type DriveInput, type VehicleState } from './core/vehicle';
 import { riverZ, visibleHeight } from './core/world';
@@ -211,7 +211,7 @@ async function boot(): Promise<void> {
     updateLanterns(dt);
     let charge = 0;
     quest.charge.forEach((c, i) => {
-      const inside = Math.hypot(town.lanterns[i]!.x - v.x, town.lanterns[i]!.z - v.z) <= LIGHT_RADIUS;
+      const inside = spotDistance(town.lanterns[i]!, v.x, v.z) <= LIGHT_RADIUS;
       if (!quest.lit[i] && inside) charge = Math.max(charge, c);
       // 灯る前に通り過ぎたときだけ、こつを伝える
       if (passing === i && !inside) {

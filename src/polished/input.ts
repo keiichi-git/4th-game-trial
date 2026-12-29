@@ -24,6 +24,7 @@ export class Input {
   /** 右側のペダルに触れている指と、今踏んでいるペダル */
   private readonly feet = new Map<number, Pedal>();
   private showPedals: () => void = () => {};
+  private dropSteer: () => void = () => {};
   private smooth = 0;
   readonly drive: DriveInput = { steer: 0, throttle: 0, brake: 0 };
   onAction: (a: Action) => void = () => {};
@@ -68,11 +69,12 @@ export class Input {
     return el;
   }
 
-  private release(): void {
+  /** 触れている指をすべて離したことにする。操作パッドを隠すときは指を離した合図が届かないので、必ず呼ぶ */
+  release(): void {
     this.held.clear();
     this.feet.clear();
     this.showPedals();
-    this.touchSteer = 0;
+    this.dropSteer();
   }
 
   /** 画面左側のどこでも、触れた所を中心に左右へなぞって曲がる。パッドは指の位置へついてくる */
@@ -108,7 +110,9 @@ export class Input {
       if (e.pointerId === id) move(e);
     });
     const end = (e: PointerEvent): void => {
-      if (e.pointerId !== id) return;
+      if (e.pointerId === id) this.dropSteer();
+    };
+    this.dropSteer = () => {
       id = null;
       this.touchSteer = 0;
       knob.style.transform = pad.style.transform = '';

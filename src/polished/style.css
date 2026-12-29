@@ -293,11 +293,12 @@ kbd {
 .finale:not(.done *) {
   visibility: hidden;
 }
-.done .title,
-.done .charge,
-.done .pads,
-.done .speed,
-.done .toast {
+/* 端末ごとの表示の指定（.touch .pads など）より必ず優先させる。負けると操作パッドが残り、下のボタンを押せない */
+#hud.done .title,
+#hud.done .charge,
+#hud.done .pads,
+#hud.done .speed,
+#hud.done .toast {
   display: none;
 }
 .finale h2 {

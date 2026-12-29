@@ -206,6 +206,7 @@ async function boot(): Promise<void> {
         hud.finale(quest.time, load().best);
         if (quest.time < (load().best ?? Infinity)) save({ best: quest.time });
         show = 0;
+        input.release();
       } else hud.toast(quest.count === 1 ? '灯りがひとつ、ともりました' : `灯り ${quest.count} / ${quest.lit.length}`, 1800);
     }
     updateLanterns(dt);
